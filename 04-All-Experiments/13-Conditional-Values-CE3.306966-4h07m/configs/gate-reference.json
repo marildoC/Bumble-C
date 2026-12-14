@@ -1,0 +1,17 @@
+{
+  "frozen": {
+    "6250": 3.3033306896686554,
+    "6500": 3.3040519431233406
+  },
+  "ordered": [
+    3.1092967796325683,
+    3.096466464996338,
+    3.085147666931152,
+    3.093580894470215,
+    3.088100566864014
+  ],
+  "windows": "Five successive 100-update ordinary sampled-CE windows for 6001 through 6500",
+  "metrics_sha256": "3f36e8b7ace6a9ff50b3a7b7b72f8d976770c5acfd3f2fd84e294588e2f5ae3a",
+  "incumbent_ce": 3.0841070264577866,
+  "incumbent_save_s": 20808.320088586
+}

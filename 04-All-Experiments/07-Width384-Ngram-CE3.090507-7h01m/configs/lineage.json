@@ -1,0 +1,20 @@
+[
+  {
+    "revision": "641686843e3d34654fc327565554f7e8067ff7e4",
+    "from_update": 0,
+    "through_update": 0,
+    "segment": "fa83d8431a684ee49f6e5b6bdbc148bf",
+    "source": "src",
+    "seconds": 399.726477535,
+    "clock": "process exit"
+  },
+  {
+    "revision": "8972fcc2a86f6927210abab6dd2acaaddce6ce4b",
+    "from_update": 0,
+    "through_update": 18309,
+    "segment": "24be1685d3d443679140a1a6f4816226",
+    "source": "src",
+    "seconds": 24902.164967985,
+    "clock": "checkpoint save"
+  }
+]

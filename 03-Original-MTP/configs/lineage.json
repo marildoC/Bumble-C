@@ -1,0 +1,11 @@
+[
+  {
+    "revision": "0f486f830212c91d18d0509df7aaa014ee5eb0e5",
+    "from_update": 0,
+    "through_update": 9250,
+    "segment": "dbaedff22e2b4d67a33299baa7110e4b",
+    "source": "src",
+    "seconds": 20808.320088586,
+    "clock": "checkpoint save"
+  }
+]

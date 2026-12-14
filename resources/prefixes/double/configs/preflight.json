@@ -1,0 +1,94 @@
+{
+  "acceleration": {
+    "execution": "single-decoder-v3/fp16",
+    "sources": {
+      "attention_sinks.py": "f9b41311817e1325d11ad0fdc0b266e19ec41f7e59e6200066f37e670fa2c24a",
+      "future_run.py": "507b1713cecc038030d799ab4413e259e32f94fea4ed22f164ddde66c5620da5",
+      "joint_study.py": "fc2d8d7c65df971d260766bdf29c6bab2f272ab3c717c43f75806e1368f7c01c",
+      "muon.py": "3f81f71d1aefb4cfe26787a1c936dafcd653c9f515ff43a4a1f008905e70d0d3",
+      "track_c.py": "93091df1d8db8843f167cda262b20404606cf860f7859e1bf3289d48a695d254",
+      "model.py": "0f3126e70add699897ae6c796af081827c18cb3528df614e0a2d818fdc471c70",
+      "sampled_softmax.py": "9035028cd44ac39a2a94bcbec9f278f4c354b4725d4271033d250c3c086cb11e",
+      "future_supervision.py": "ad320f5e42426237f2d6d6ba9b3271a5ba7375df8e1c7a82177debc986313ce2",
+      "range_mlp.py": "757b34295bce172f197c093d88758fdb6058813eae51fc0d8bd289752e8f33c8",
+      "range_execution.py": "02fb1911f286ccae1e3236a50b02b3290e9dd0c914104caacfa51d8e7f0cbf68",
+      "data_progress.py": "a6a8c97e015ae201f855cf07f5bb34f51718490059818b006680102e6acccda4",
+      "fused_norm.py": "32aefdc77c86dd2a7393a2b6ccc366ec48fd21783f4668e237f1de8dcb73091c",
+      "validation_reference.py": "6c432ed5eac2800d936dc21627bdc4c10009aa7a72dd2bd65ca9279bb7183b54",
+      "train.py": "fbeb7d161a3e24b340254465aada530b6e714593b991f95ea27f1f03b4227c55"
+    },
+    "reference_ce": {
+      "4000": 3.396095499396324,
+      "4250": 3.3872042819857597
+    },
+    "margin": 0.005,
+    "recipe": {
+      "lr": 0.0012,
+      "muon_lr": 0.0016,
+      "muon_momentum": 0.95,
+      "muon_ns_steps": 5,
+      "beta1": 0.9,
+      "beta2": 0.95,
+      "weight_decay": 0.1,
+      "warmup_tokens": 10000000,
+      "grad_clip": 1.0,
+      "seed": 1337,
+      "micro_batch": 20,
+      "grad_accum": 4,
+      "seq_len": 2048,
+      "stage1_tokens": 2100000000,
+      "decay_tokens": 900000000,
+      "mix_start_tokens": 1500000000,
+      "eval_interval": 250,
+      "eval_sequences": 128,
+      "log_interval": 10,
+      "save_interval": 1000
+    }
+  },
+  "horizon": 5500,
+  "gate_reference_sha256": "03c866dade0b9913cef9b75bc733320a85a03f63cbcfc88133ce3db6f67a9c82",
+  "steady_seconds": {
+    "mtp": 1.5566770034504978,
+    "ordinary": 1.5974111874802692,
+    "exact": 1.848790349299025
+  },
+  "measurement_sha256": "48ce444759078a41492b50aa5f67b684b9e49c5b7797f8b8af211f9fc7d81c5e",
+  "reference_sha256": "f2ba61b94942bdae755af502c10678bf50682fa8327a1e77955741ec4a739a83",
+  "gpu": "NVIDIA GeForce RTX 3090, device, 310.00 W, 595.99.02",
+  "forecast_seconds": 9517.380138819834,
+  "precision_sha256": "7d9599f0b6da23be9e7400fef75a1bbae20b118f123aa3bed92b7e45c09356db",
+  "joint_study": {
+    "arm": "double",
+    "cooldown_after": 4250,
+    "endpoint": 5500,
+    "parent": null,
+    "baseline_lock": "c5460883a19d204b85b902c3db8ad428b7e4c148bb6ca37480a5552b68864266",
+    "reference": {
+      "4000": 3.3938201889395714,
+      "4250": 3.3871728852391243
+    },
+    "limit_seconds": 10200.0,
+    "recipe": {
+      "lr": 0.0012,
+      "muon_lr": 0.0016,
+      "muon_momentum": 0.95,
+      "muon_ns_steps": 5,
+      "beta1": 0.9,
+      "beta2": 0.95,
+      "weight_decay": 0.1,
+      "warmup_tokens": 10000000,
+      "grad_clip": 1.0,
+      "seed": 1337,
+      "micro_batch": 20,
+      "grad_accum": 4,
+      "seq_len": 2048,
+      "stage1_tokens": 2100000000,
+      "decay_tokens": 900000000,
+      "mix_start_tokens": 1500000000,
+      "eval_interval": 250,
+      "eval_sequences": 128,
+      "log_interval": 10,
+      "save_interval": 1000
+    }
+  }
+}

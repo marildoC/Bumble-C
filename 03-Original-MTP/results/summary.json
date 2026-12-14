@@ -1,0 +1,21 @@
+{
+  "model": "Original MTP",
+  "ce": 3.0841070264577866,
+  "perplexity": 21.847948488733614,
+  "time": "5:46:48",
+  "seconds": 20808.3201,
+  "updates": 9250,
+  "processed_tokens": 1515520000,
+  "logical_tokens": 1515520000,
+  "parameters": 146496016,
+  "HellaSwag": 31.408086038637723,
+  "PIQA": 63.220892274211096,
+  "ARC-Easy": 52.44107744107745,
+  "ARC-Challenge": 25.341296928327644,
+  "status": "endpoint",
+  "revision": "0f486f830212c91d18d0509df7aaa014ee5eb0e5",
+  "run_id": "025457b2dfb44d74b27e458a81670648",
+  "checkpoint_sha256": "27bb21fc3d975c6fa86e104ba2f44a9a19c722dcb84ebfa669f7db1a552491b5",
+  "folder": "03-Original-MTP",
+  "run": "track_c_temporary_multitoken"
+}

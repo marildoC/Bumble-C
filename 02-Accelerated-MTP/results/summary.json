@@ -1,0 +1,21 @@
+{
+  "model": "Accelerated MTP · 72%",
+  "ce": 3.016629546880722,
+  "perplexity": 20.42234300563342,
+  "time": "5:44:26",
+  "seconds": 20665.6151,
+  "updates": 12250,
+  "processed_tokens": 2007040000,
+  "logical_tokens": 2007040000,
+  "parameters": 146496016,
+  "HellaSwag": 32.583150766779525,
+  "PIQA": 64.47225244831338,
+  "ARC-Easy": 52.946127946127945,
+  "ARC-Challenge": 25.51194539249147,
+  "status": "endpoint",
+  "revision": "55c043804786c5663a961d438f7d0c557a510c45",
+  "run_id": "16884989d0d1479ea9c6e39767d5dc25",
+  "checkpoint_sha256": "350ca67a49cb44a131d376b1b288610d88a51a1bc228c6198aa9a49f50eb61fe",
+  "folder": "02-Accelerated-MTP",
+  "run": "cooldown72"
+}

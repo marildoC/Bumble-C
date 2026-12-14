@@ -1,0 +1,175 @@
+--- a/experiment_report.py
++++ b/experiment_report.py
+@@ -74,12 +74,6 @@
+             cumulative += end["seconds"]
+         else:
+             cumulative = None
+-    for env in segments.values():
+-        restart = env.get("failed_first_step")
+-        if restart:
+-            receipt = next(r for r in receipts if r["segment"] == restart["segment"])
+-            receipt.update(observed_tokens=restart["tokens"], complete_record=True,
+-                           termination_reason=restart["reason"])
+     return receipts, segments
+ 
+ 
+@@ -344,8 +338,6 @@
+             result["outcome"] = "completed — non-attainment"
+     elif outcome == "partial" and rows[-1].get("termination_reason") == "target_saved" and save and selected and selected.is_file():
+         result["outcome"] = "qualified"
+-    elif outcome == "partial" and rows[-1].get("termination_reason") == "token_cap":
+-        result["outcome"] = "completed — non-attainment"
+     elif outcome == "partial" and rows[-1].get("termination_reason"):
+         result["outcome"] = rows[-1]["termination_reason"]
+     elif proposal.get("termination_reason") and outcome != "failed":
+--- a/muon.py
++++ b/muon.py
+@@ -113,11 +113,6 @@
+                 buckets.setdefault(key, []).append((p, offset, rows))
+                 offset += rows
+         self._buckets = list(buckets.values())
+-        if compile_ns and model.variable_width:
+-            # One compiled function serves all static shapes (and possible view strides).
+-            # The stock Dynamo limit of eight is too small for this layout.
+-            torch._dynamo.config.recompile_limit = max(torch._dynamo.config.recompile_limit,
+-                                                       2 * len(self._buckets) + 2)
+         self._lr = torch.zeros((), device=hidden[0].device, dtype=torch.float32)
+         self.record_diagnostics = False
+         self._diagnostics = {}
+--- a/scripts/track_c_launch.py
++++ b/scripts/track_c_launch.py
+@@ -57,33 +57,7 @@
+     return subprocess.check_output(command, cwd=ROOT, text=True).strip()
+ 
+ 
+-def failed_first_step(out, data, command):
+-    """Authorize a cold seed reset only for a documented first-step Muon compile failure."""
+-    from track_c import events
+-    rows = events(out)
+-    attempts = [json.loads(line)["segment"] for line in (out/"attempts.jsonl").read_text().splitlines()]
+-    if len(attempts) != 1 or [r["event"] for r in rows] != ["start", "training_start"]:
+-        raise ValueError("First-step retry requires exactly one pre-update failed segment")
+-    directory = out/"segments"/attempts[0]
+-    env = json.loads((directory/"environment.json").read_text())
+-    exit_record = json.loads((directory/"exit.json").read_text())
+-    trace = (out/"train.log").read_text()
+-    if (exit_record["returncode"] == 0 or any(out.glob("*.pt")) or
+-            env["command"] != [arg for arg in command if arg != "--retry-first-muon-step"] or
+-            env["run_id"] != (out/"run_id").read_text().strip() or
+-            any(r["segment"] != attempts[0] or r["step"] != 0 for r in rows) or
+-            env["corpus"] != json.loads((data/MANIFEST).read_text()) or
+-            "scaler.step(optimizer)" not in trace or "function: 'update_bucket'" not in trace or
+-            "torch._dynamo.exc.FailOnRecompileLimitHit:" not in trace):
+-        raise ValueError("Cannot establish exact first-step exposure from immutable run evidence")
+-    tokens = rows[0]["schedule"]["tokens_per_step"]
+-    return dict(segment=attempts[0], tokens=tokens, seconds=exit_record["seconds"],
+-                reason="first Muon step failed after accumulated backward",
+-                train_log_sha256=sha256_file(out/"train.log"))
+-
+-
+ def launch(out, data, command):
+-    retry = failed_first_step(out, data, command) if "--retry-first-muon-step" in command else None
+     segment = uuid.uuid4().hex
+     directory = out / "segments" / segment
+     directory.mkdir(parents=True)
+@@ -130,8 +104,6 @@
+     if proposal.exists():
+         facts["proposal_at_launch"] = json.loads(proposal.read_text())
+     facts["storage_filesystem"] = query("stat", "-f", "-c", "%T", out)
+-    if retry:
+-        facts["failed_first_step"] = retry
+     remaining = None
+     if "--width384-ngram" in command:
+         prior = prior_training_seconds(out)
+--- a/scripts/train.sh
++++ b/scripts/train.sh
+@@ -17,8 +17,6 @@
+ mkdir -p "$out_dir"
+ exec 9>"$out_dir/job.lock"
+ flock -n 9 || { echo "A job already owns $out_dir" >&2; exit 1; }
+-retry=0
+-width=0
+ resume=0
+ track=0
+ branch=0
+@@ -27,8 +25,7 @@
+ while (( $# )); do
+   case "$1" in
+     --track-c) track=1 ;;
+-    --width384-ngram) width=1 ;;
+-    --retry-first-muon-step) retry=1 ;;
++    --width384-ngram) ;;
+     --resume|--branch-from|--stop-after-update|--resume=*|--branch-from=*|--stop-after-update=*)
+       key="${1%%=*}"
+       if [[ "$1" == *=* ]]; then value="${1#*=}"; else shift; value="${1:?missing option value}"; fi
+@@ -45,10 +42,7 @@
+ if (( (resume && branch) || (branch && ! track) )); then
+   echo "Use --track-c for a branch; choose one checkpoint input." >&2; exit 2
+ fi
+-if (( retry && (!width || !track || resume || branch) )); then
+-  echo "First-step retry requires the width experiment and its failed launch evidence." >&2; exit 1
+-fi
+-if (( ! resume && ! retry )) && [[ -e "$out_dir/metrics.jsonl" || -e "$out_dir/latest.pt" || -e "$out_dir/run_id" ]]; then
++if (( ! resume )) && [[ -e "$out_dir/metrics.jsonl" || -e "$out_dir/latest.pt" || -e "$out_dir/run_id" ]]; then
+   echo "Output directory already contains training. Use OUT_DIR for a fresh run or --resume PATH." >&2
+   exit 1
+ fi
+--- a/track_c.py
++++ b/track_c.py
+@@ -184,7 +184,7 @@
+ 
+     def decide(self, done, stop_step, validated, log_interval):
+         spent = self.prior + self.meter.now()
+-        if done == 1000:
++        if validated and done == 1000:
+             rows = surviving(events(self.meter.out))
+             rates = []
+             for start in (250, 500, 750):
+@@ -206,7 +206,7 @@
+                 self.full_intervals.clear()
+             self.anchor = (done, spent)
+             self.full_since_anchor = True
+-            if self.full_intervals and done >= 13000 and done < stop_step:
++            if done >= 13250 and self.full_intervals and done < stop_step:
+                 next_updates = min(250, stop_step - done)
+                 projected = spent + max(self.full_intervals) * next_updates / 250 + WIDTH_SAVE_RESERVE
+                 self.meter.emit("spending", step=done, check="full_head", seconds_spent=spent,
+@@ -287,7 +287,7 @@
+                 or ("sampled_softmax" in required_loaders and "sweep_offset" not in loaders["sampled_softmax"])):
+             raise ValueError("Incomplete checkpoint continuation state")
+         for key, value in vars(args).items():
+-            if key not in {"resume", "branch_from", "out_dir", "data_dir", "stop_after_update", "retry_first_muon_step"}:
++            if key not in {"resume", "branch_from", "out_dir", "data_dir", "stop_after_update"}:
+                 if ckpt["args"].get(key) != value:
+                     raise ValueError(f"Checkpoint execution configuration mismatch: {key}")
+         same_run = state["run_id"] == self.run_id
+--- a/train.py
++++ b/train.py
+@@ -225,7 +225,6 @@
+     restore = p.add_mutually_exclusive_group()
+     restore.add_argument("--resume", type=Path, default=None)
+     restore.add_argument("--branch-from", type=Path)
+-    p.add_argument("--retry-first-muon-step", action="store_true", default=None, help="Restart a verified failed first Muon step and charge replay")
+     p.add_argument("--width384-ngram", action="store_true", default=None, help="Track C variable-width causal lexical experiment")
+     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
+@@ -497,10 +496,6 @@
+         raise ValueError("Width/ngram requires a scratch Track C run or its own recovery")
+     meter = tc.RunMeter(args) if args.track_c else None
+     spending = tc.WidthSpending(meter) if args.width384_ngram else None
+-    if args.retry_first_muon_step:
+-        if not spending or not meter.environment.get("failed_first_step") or args.resume or args.branch_from:
+-            raise ValueError("Missing audited first-step restart evidence")
+-        meter.replay_bound = meter.environment["failed_first_step"]["tokens"]
+     termination = None
+     if meter and (args.seq_len != tc.CONTEXT or args.eval_sequences != tc.EVAL_ROWS):
+         raise ValueError("Track C requires the frozen context and validation row count")
+@@ -1032,7 +1027,7 @@
+         if spending and flush:
+             if target_now:
+                 termination = "target_saved"
+-            elif processed + meter.replay_bound == tc.CAP:
++            elif done == total_steps:
+                 termination = "token_cap"
+             else:
+                 termination = spending.decide(done, stop_step, evaluate_now, args.log_interval)

@@ -1,0 +1,29 @@
+[
+  {
+    "revision": "641686843e3d34654fc327565554f7e8067ff7e4",
+    "from_update": 0,
+    "through_update": 0,
+    "segment": "fa83d8431a684ee49f6e5b6bdbc148bf",
+    "source": "../07-Width384-Ngram-CE3.090507-7h01m/src",
+    "seconds": 399.726477535,
+    "clock": "process exit"
+  },
+  {
+    "revision": "8972fcc2a86f6927210abab6dd2acaaddce6ce4b",
+    "from_update": 0,
+    "through_update": 9155,
+    "segment": "24be1685d3d443679140a1a6f4816226",
+    "source": "../07-Width384-Ngram-CE3.090507-7h01m/src",
+    "seconds": 11680.850164391,
+    "clock": "checkpoint save"
+  },
+  {
+    "revision": "0c036598294ac5ac97a230b9f6b42ffac07553ff",
+    "from_update": 9155,
+    "through_update": 18309,
+    "segment": "fcc81f43e4834d6f8d1c829be70ae82e",
+    "source": "src",
+    "seconds": 13917.033562824,
+    "clock": "checkpoint save"
+  }
+]

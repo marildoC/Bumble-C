@@ -1,0 +1,11 @@
+{
+  "elapsed": 15187.284874219,
+  "sampled_seconds": 1.5974111874802692,
+  "check_seconds": 5.0,
+  "healthy": true,
+  "deadline": 15244.793831143616,
+  "cooldown_after": 9500,
+  "endpoint": 12250,
+  "segment": "c431f0333ad84149b5d6ed0c3049f3a6",
+  "run_id": "16884989d0d1479ea9c6e39767d5dc25"
+}

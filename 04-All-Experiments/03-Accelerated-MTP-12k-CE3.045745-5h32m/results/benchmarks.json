@@ -1,0 +1,80 @@
+{
+  "checkpoint": "partial_12000.pt",
+  "checkpoint_sha256": "a3aeea7d1d9fd612aa2a7c82ea12ce14b2d3f021249f0a4a25ba393293fa3312",
+  "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+  "harness_version": "0.4.14.dev0",
+  "harness_install": {
+    "commit_id": "d6de81643928d653435c431bae19945d41d32520",
+    "requested_revision": "d6de81643928d653435c431bae19945d41d32520",
+    "vcs": "git"
+  },
+  "device": "cuda:0",
+  "batch_size": 8,
+  "torch_version": "2.8.0+cu128",
+  "evaluation_seconds": 237.23439438501373,
+  "n_samples": {
+    "hellaswag": {
+      "original": 10042,
+      "effective": 10042
+    },
+    "piqa": {
+      "original": 1838,
+      "effective": 1838
+    },
+    "arc_easy": {
+      "original": 2376,
+      "effective": 2376
+    },
+    "arc_challenge": {
+      "original": 1172,
+      "effective": 1172
+    }
+  },
+  "step": 12000,
+  "zero_shot": true,
+  "limit": null,
+  "dataset_revisions": {
+    "Rowan/hellaswag": "218ec52e09a7e7462a5400043bb9a69a41d06b76",
+    "baber/piqa": "142f6d7367fd9877f0fb3b5734ea6a545f54cdd1",
+    "allenai/ai2_arc": "210d026faf9955653af8916fad021475a3f00453"
+  },
+  "truncated_requests": 0,
+  "results": {
+    "hellaswag": {
+      "name": "hellaswag",
+      "alias": "hellaswag",
+      "sample_len": 10042,
+      "acc,none": 0.29067914758016333,
+      "acc_stderr,none": 0.004531477407589249,
+      "acc_norm,none": 0.3179645488946425,
+      "acc_norm_stderr,none": 0.004647338877642552
+    },
+    "piqa": {
+      "name": "piqa",
+      "alias": "piqa",
+      "sample_len": 1838,
+      "acc,none": 0.6425462459194777,
+      "acc_stderr,none": 0.011181692590867433,
+      "acc_norm,none": 0.6305767138193689,
+      "acc_norm_stderr,none": 0.011260988628572235
+    },
+    "arc_easy": {
+      "name": "arc_easy",
+      "alias": "arc_easy",
+      "sample_len": 2376,
+      "acc,none": 0.5210437710437711,
+      "acc_stderr,none": 0.010250692602022606,
+      "acc_norm,none": 0.4823232323232323,
+      "acc_norm_stderr,none": 0.010253369805699087
+    },
+    "arc_challenge": {
+      "name": "arc_challenge",
+      "alias": "arc_challenge",
+      "sample_len": 1172,
+      "acc,none": 0.22013651877133106,
+      "acc_stderr,none": 0.01210812488346088,
+      "acc_norm,none": 0.2440273037542662,
+      "acc_norm_stderr,none": 0.012551447627856151
+    }
+  }
+}

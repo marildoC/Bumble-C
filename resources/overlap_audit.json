@@ -1,0 +1,1223 @@
+{
+  "corpus_manifest_sha256": "84c04b007c58caad8626253ddc00f8c24b20119b619c74931d212a50a5db47fa",
+  "heldout_documents": {
+    "val_l2.bin": 5809,
+    "hellaswag.bin@f60c6e679abdfedc48c38397a5493348509f32910838ab1dc6e744df02be467b": 50210,
+    "piqa.bin@d7476d44f90ca446e105054ab6b05bb72ec1b20bbe639a56cb74fca7eca86e34": 5514,
+    "arc_easy.bin@62fd8b309a302859232a35d56ccc5dde834cd590b167dc894dfdc14b33ebadb3": 11877,
+    "arc_challenge.bin@9dd0fbfca8aac9129081d77fa03fbacae0e4479276a85c5a9c77da9a4a4b4fe8": 5859
+  },
+  "counts": {
+    "stage1_l2.bin:documents": 1779678,
+    "stage1_l2.bin:exact_documents": 2145,
+    "stage1_l2.bin:near_documents": 678,
+    "decay_l2.bin:documents": 1066260,
+    "decay_l2.bin:near_documents": 434,
+    "decay_l2.bin:exact_documents": 1318,
+    "decay_l3_qa.bin:documents": 350083,
+    "decay_l3_style.bin:documents": 618867
+  },
+  "first_matches": [
+    {
+      "stream": "stage1_l2.bin",
+      "document": 988,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3568
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 993,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5130
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 1044,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5710
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 1138,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2850
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 1175,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 1422,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1092
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 1820,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          254
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 1866,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2018
+        ],
+        [
+          "val_l2.bin",
+          3915
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 2120,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2850
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 2658,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2441
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 3299,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3166
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 3456,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 4040,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4225
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 4214,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2214
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 4848,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 4873,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2850
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 5762,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2018
+        ],
+        [
+          "val_l2.bin",
+          3915
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 5860,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1979
+        ],
+        [
+          "val_l2.bin",
+          3882
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 5931,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4247
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 6706,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 6829,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5492
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 7496,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          142
+        ],
+        [
+          "val_l2.bin",
+          1242
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 9107,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2453
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 9312,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3568
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 10052,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2018
+        ],
+        [
+          "val_l2.bin",
+          3915
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 10914,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2018
+        ],
+        [
+          "val_l2.bin",
+          3915
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 11694,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2376
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 12064,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          223
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 12819,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          273
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 13355,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2664
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 16006,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5492
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 16085,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 16414,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          223
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 17874,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3568
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 17924,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1092
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 18097,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          223
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 18829,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2850
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 19712,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          868
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 19937,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1909
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 20805,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2214
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 21934,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 22347,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2466
+        ],
+        [
+          "val_l2.bin",
+          3680
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 22382,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 22731,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 22956,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1979
+        ],
+        [
+          "val_l2.bin",
+          3882
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 24201,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          868
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 24593,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2795
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 24631,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          142
+        ],
+        [
+          "val_l2.bin",
+          1242
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 25116,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 26072,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 26464,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 27690,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 27906,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4225
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 28239,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 28377,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          259
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 29481,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1979
+        ],
+        [
+          "val_l2.bin",
+          3882
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 29652,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          142
+        ],
+        [
+          "val_l2.bin",
+          1242
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 30152,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 30431,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2664
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 30885,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5710
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 30908,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 31550,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3463
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 34327,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          223
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 34494,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          142
+        ],
+        [
+          "val_l2.bin",
+          1242
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 35506,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2850
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 36303,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2850
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 36918,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 37328,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3563
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 38074,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2214
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 38720,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3656
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 38890,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2664
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 38945,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1537
+        ],
+        [
+          "val_l2.bin",
+          2146
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 39484,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2376
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 40069,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2664
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 40165,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1092
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 40204,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 40524,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3166
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 40990,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 41583,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1979
+        ],
+        [
+          "val_l2.bin",
+          3882
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 42047,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 42450,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 42778,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1979
+        ],
+        [
+          "val_l2.bin",
+          3882
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 43578,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5372
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 44766,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2850
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 45084,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          1092
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 45975,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          3568
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 46121,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2664
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 46241,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2664
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 46656,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2466
+        ],
+        [
+          "val_l2.bin",
+          3680
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 46891,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4098
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 47201,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          960
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 47497,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          901
+        ],
+        [
+          "val_l2.bin",
+          5265
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 48258,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 49938,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5710
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 51409,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          5710
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 52923,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2795
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 54006,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4540
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 54057,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          4661
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 54686,
+      "kind": "exact",
+      "heldout": [
+        [
+          "val_l2.bin",
+          2664
+        ]
+      ]
+    },
+    {
+      "stream": "stage1_l2.bin",
+      "document": 54969,
+      "kind": "near",
+      "heldout": [
+        [
+          "val_l2.bin",
+          223
+        ]
+      ]
+    }
+  ],
+  "method": "Exact token document SHA256; for >=32 tokens, 8-token shingles, bottom-8 candidate selection, verified set Jaccard >=0.8. Heuristic near-duplicate screen; partial documents, excerpts and paraphrases may be missed."
+}

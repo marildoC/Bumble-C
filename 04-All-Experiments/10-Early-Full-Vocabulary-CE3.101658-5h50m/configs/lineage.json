@@ -1,0 +1,20 @@
+[
+  {
+    "revision": "93399b171f2666ee15130babfad59aea0e9500dd",
+    "from_update": 0,
+    "through_update": 3000,
+    "segment": "26537e5b96d644599ba6e8c15dcb3382",
+    "source": "../../resources/prefixes/normuon/src",
+    "seconds": 6749.991073772,
+    "clock": "process exit"
+  },
+  {
+    "revision": "5068f0cc5c39dc134bb4f071256ba54f40284de0",
+    "from_update": 3000,
+    "through_update": 8750,
+    "segment": "833049174b8e437199b8462ccdd25bb9",
+    "source": "src",
+    "seconds": 14252.205950452,
+    "clock": "checkpoint save"
+  }
+]

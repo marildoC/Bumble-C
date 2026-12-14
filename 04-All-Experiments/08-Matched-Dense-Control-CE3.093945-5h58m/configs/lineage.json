@@ -1,0 +1,29 @@
+[
+  {
+    "revision": "93399b171f2666ee15130babfad59aea0e9500dd",
+    "from_update": 0,
+    "through_update": 3000,
+    "segment": "26537e5b96d644599ba6e8c15dcb3382",
+    "source": "../../resources/prefixes/normuon/src",
+    "seconds": 6749.991073772,
+    "clock": "process exit"
+  },
+  {
+    "revision": "93399b171f2666ee15130babfad59aea0e9500dd",
+    "from_update": 3000,
+    "through_update": 6000,
+    "segment": "aad8933ce4f5491e8fafc0306b4bc0b1",
+    "source": "../../resources/prefixes/normuon/src",
+    "seconds": 6709.865249926,
+    "clock": "process exit"
+  },
+  {
+    "revision": "0f486f830212c91d18d0509df7aaa014ee5eb0e5",
+    "from_update": 6000,
+    "through_update": 9250,
+    "segment": "436aefc328de4e2e90446354601874f7",
+    "source": "src",
+    "seconds": 8046.463448959,
+    "clock": "checkpoint save"
+  }
+]

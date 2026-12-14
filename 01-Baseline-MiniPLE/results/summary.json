@@ -1,0 +1,21 @@
+{
+  "model": "MiniPLE baseline",
+  "ce": 3.0095088705420494,
+  "perplexity": 20.27743863185496,
+  "time": "11:29:14",
+  "seconds": 41354.0282,
+  "updates": 18310,
+  "processed_tokens": 2999910400,
+  "logical_tokens": 2999910400,
+  "parameters": 146496016,
+  "HellaSwag": 32.50348536148178,
+  "PIQA": 64.20021762785638,
+  "ARC-Easy": 53.829966329966325,
+  "ARC-Challenge": 26.450511945392492,
+  "status": "endpoint",
+  "revision": "ee247630dabf8ece7006785c6a5f9ee5f5c447d4",
+  "run_id": "3f3b1a76c48a44ac97272004e3338b31",
+  "checkpoint_sha256": "2aac4f94d8f53ebee57caf3c6fe71767f98da0a86665d91a0de7e121c230aea8",
+  "folder": "01-Baseline-MiniPLE",
+  "run": "control"
+}

@@ -1,0 +1,223 @@
+{
+  "vs_prior": {
+    "hellaswag": {
+      "acc": {
+        "n": 10042,
+        "reference": 0.29067914758016333,
+        "current": 0.29595698068113924,
+        "difference_pp": 0.5277833100975902,
+        "interval_pp": [
+          0.1097302110706409,
+          0.9458364091245394
+        ],
+        "wins": 256,
+        "losses": 203
+      },
+      "acc_norm": {
+        "n": 10042,
+        "reference": 0.3179645488946425,
+        "current": 0.3258315076677953,
+        "difference_pp": 0.7866958773152759,
+        "interval_pp": [
+          0.2527243089155926,
+          1.3206674457149592
+        ],
+        "wins": 414,
+        "losses": 335
+      },
+      "primary": "acc_norm"
+    },
+    "piqa": {
+      "acc": {
+        "n": 1838,
+        "reference": 0.6425462459194777,
+        "current": 0.6447225244831338,
+        "difference_pp": 0.2176278563656148,
+        "interval_pp": [
+          -1.2054482306856815,
+          1.6407039434169108
+        ],
+        "wins": 91,
+        "losses": 87
+      },
+      "acc_norm": {
+        "n": 1838,
+        "reference": 0.6305767138193689,
+        "current": 0.6354733405875952,
+        "difference_pp": 0.48966267682263326,
+        "interval_pp": [
+          -1.0148892600697481,
+          1.9942146137150147
+        ],
+        "wins": 104,
+        "losses": 95
+      },
+      "primary": "acc"
+    },
+    "arc_easy": {
+      "acc": {
+        "n": 2376,
+        "reference": 0.5210437710437711,
+        "current": 0.5294612794612794,
+        "difference_pp": 0.8417508417508417,
+        "interval_pp": [
+          -0.7662883197911734,
+          2.449790003292857
+        ],
+        "wins": 200,
+        "losses": 180
+      },
+      "acc_norm": {
+        "n": 2376,
+        "reference": 0.4823232323232323,
+        "current": 0.46885521885521886,
+        "difference_pp": -1.3468013468013467,
+        "interval_pp": [
+          -2.7263771579286145,
+          0.03277446432592111
+        ],
+        "wins": 124,
+        "losses": 156
+      },
+      "primary": "acc"
+    },
+    "arc_challenge": {
+      "acc": {
+        "n": 1172,
+        "reference": 0.22013651877133106,
+        "current": 0.23208191126279865,
+        "difference_pp": 1.1945392491467577,
+        "interval_pp": [
+          -0.7838798223311106,
+          3.1729583206246263
+        ],
+        "wins": 77,
+        "losses": 63
+      },
+      "acc_norm": {
+        "n": 1172,
+        "reference": 0.2440273037542662,
+        "current": 0.2551194539249147,
+        "difference_pp": 1.1092150170648465,
+        "interval_pp": [
+          -0.668146463386708,
+          2.8865764975164008
+        ],
+        "wins": 63,
+        "losses": 50
+      },
+      "primary": "acc_norm"
+    }
+  },
+  "vs_original": {
+    "hellaswag": {
+      "acc": {
+        "n": 10042,
+        "reference": 0.2896833300139414,
+        "current": 0.29595698068113924,
+        "difference_pp": 0.627365066719777,
+        "interval_pp": [
+          0.19414677914969364,
+          1.0605833542898604
+        ],
+        "wins": 278,
+        "losses": 215
+      },
+      "acc_norm": {
+        "n": 10042,
+        "reference": 0.3140808603863772,
+        "current": 0.3258315076677953,
+        "difference_pp": 1.1750647281418045,
+        "interval_pp": [
+          0.6152357493505672,
+          1.734893706933042
+        ],
+        "wins": 471,
+        "losses": 353
+      },
+      "primary": "acc_norm"
+    },
+    "piqa": {
+      "acc": {
+        "n": 1838,
+        "reference": 0.6322089227421109,
+        "current": 0.6447225244831338,
+        "difference_pp": 1.251360174102285,
+        "interval_pp": [
+          -0.22939524220568305,
+          2.7321155904102534
+        ],
+        "wins": 108,
+        "losses": 85
+      },
+      "acc_norm": {
+        "n": 1838,
+        "reference": 0.6164309031556039,
+        "current": 0.6354733405875952,
+        "difference_pp": 1.9042437431991295,
+        "interval_pp": [
+          0.3137527781200949,
+          3.494734708278165
+        ],
+        "wins": 129,
+        "losses": 94
+      },
+      "primary": "acc"
+    },
+    "arc_easy": {
+      "acc": {
+        "n": 2376,
+        "reference": 0.5244107744107744,
+        "current": 0.5294612794612794,
+        "difference_pp": 0.5050505050505051,
+        "interval_pp": [
+          -1.111660459533066,
+          2.1217614696340763
+        ],
+        "wins": 198,
+        "losses": 186
+      },
+      "acc_norm": {
+        "n": 2376,
+        "reference": 0.460016835016835,
+        "current": 0.46885521885521886,
+        "difference_pp": 0.8838383838383838,
+        "interval_pp": [
+          -0.547196936170345,
+          2.3148737038471126
+        ],
+        "wins": 161,
+        "losses": 140
+      },
+      "primary": "acc"
+    },
+    "arc_challenge": {
+      "acc": {
+        "n": 1172,
+        "reference": 0.2098976109215017,
+        "current": 0.23208191126279865,
+        "difference_pp": 2.218430034129693,
+        "interval_pp": [
+          0.15964956489344095,
+          4.277210503365945
+        ],
+        "wins": 89,
+        "losses": 63
+      },
+      "acc_norm": {
+        "n": 1172,
+        "reference": 0.25341296928327645,
+        "current": 0.2551194539249147,
+        "difference_pp": 0.17064846416382254,
+        "interval_pp": [
+          -1.6923765400422424,
+          2.0336734683698876
+        ],
+        "wins": 63,
+        "losses": 61
+      },
+      "primary": "acc_norm"
+    }
+  },
+  "method": "Same item hashes, fixed checkpoints, paired 95% normal intervals in percentage points. No multiple comparison adjustment."
+}

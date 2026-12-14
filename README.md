@@ -20,7 +20,7 @@ Our best run under eight hours reached **3.016630 validation cross-entropy (CE) 
 
 The [upstream reference](https://github.com/spindro/miniple-challenge/tree/v1.0.2) reported **3.008161 CE**. We reconstructed the training corpus and ran the unchanged model for 18,310 updates on 2,999,910,400 tokens. It reached **3.009509 CE**. We use this run as the baseline because all twelve variants trained on the same reconstructed corpus.
 
-### 2. SLM Slop
+### 2. SLM Slop ........
 
 ### 3. Original MTP · one distribution, three targets
 

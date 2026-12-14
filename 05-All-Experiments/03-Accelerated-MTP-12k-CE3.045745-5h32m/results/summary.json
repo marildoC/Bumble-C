@@ -1,0 +1,21 @@
+{
+  "model": "Accelerated MTP · 12k",
+  "ce": 3.0457446351647377,
+  "perplexity": 21.02568183720858,
+  "time": "5:32:10",
+  "seconds": 19929.7896,
+  "updates": 12000,
+  "processed_tokens": 1966080000,
+  "logical_tokens": 1966080000,
+  "parameters": 146496016,
+  "HellaSwag": 31.796454889464247,
+  "PIQA": 64.25462459194777,
+  "ARC-Easy": 52.10437710437711,
+  "ARC-Challenge": 24.40273037542662,
+  "status": "endpoint",
+  "revision": "b99174e67feed6393c68e65cb759cb95ef03b3eb",
+  "run_id": "5d01808d23bd4523afebfcd7015d5675",
+  "checkpoint_sha256": "a3aeea7d1d9fd612aa2a7c82ea12ce14b2d3f021249f0a4a25ba393293fa3312",
+  "folder": "05-All-Experiments/03-Accelerated-MTP-12k-CE3.045745-5h32m",
+  "run": "track_c_mtp_fp16_12000"
+}

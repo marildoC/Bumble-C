@@ -67,8 +67,8 @@ def verify_run(row):
 def main():
     for name, spec in read(HERE / "validation/manifest.json").items():
         require(digest(HERE / "validation" / name) == spec["sha256"], name)
-    manifests = list(ROOT.glob("0*/configs/source.json"))
-    manifests += list((ROOT / "04-All-Experiments").glob("*/configs/source.json"))
+    manifests = list(ROOT.glob("0[1-3]-*/configs/source.json"))
+    manifests += list((ROOT / "05-All-Experiments").glob("*/configs/source.json"))
     manifests += list((HERE / "prefixes").glob("*/configs/source.json"))
     require(len(manifests) == 16, "source snapshots")
     for path in manifests:
@@ -77,7 +77,7 @@ def main():
             require(digest(file) == expected, file)
             if file.suffix == ".py":
                 ast.parse(file.read_text(encoding="utf-8"), str(file))
-    with (ROOT / "04-All-Experiments/results.csv").open(encoding="utf-8") as f:
+    with (ROOT / "05-All-Experiments/results.csv").open(encoding="utf-8") as f:
         runs = list(csv.DictReader(f))
     require(len({r["folder"] for r in runs}) == len(runs) == 13, "experiment count")
     revisions, counts = zip(*(verify_run(row) for row in runs))

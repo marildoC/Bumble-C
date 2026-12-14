@@ -1,0 +1,21 @@
+{
+  "model": "Conditional values",
+  "ce": 3.3069664612412453,
+  "perplexity": 27.30217750891091,
+  "time": "4:07:00",
+  "seconds": 14820.2464,
+  "updates": 6500,
+  "processed_tokens": 1064960000,
+  "logical_tokens": 1064960000,
+  "parameters": 146496016,
+  "HellaSwag": 30.20314678350926,
+  "PIQA": 62.187159956474424,
+  "ARC-Easy": 48.44276094276094,
+  "ARC-Challenge": 26.109215017064848,
+  "status": "early stop",
+  "revision": "6df146a9416c6d76e7c4cb3872d37c89e08ef0de",
+  "run_id": "7059745415fe4e1a9b6e33c2ca3bb89d",
+  "checkpoint_sha256": "1d8d208f5a3ff5bbef1ba5102b214e4142a406c65ae735f071ae6403b67992e0",
+  "folder": "05-All-Experiments/13-Conditional-Values-CE3.306966-4h07m",
+  "run": "track_c_conditional_values"
+}

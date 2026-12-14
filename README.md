@@ -10,7 +10,7 @@ We studied how quickly a 146.5M-parameter MiniPLE decoder can reach a given vali
 
 Our best run under eight hours reached **3.016630 validation cross-entropy (CE) in 5 h 44 min**. Our reproduction of the baseline reached **3.009509 in 11 h 29 min**. The accelerated run used half the elapsed time and 33.1% fewer training tokens, with a final gap of 0.007121 CE.
 
-[Model checkpoints](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) · [Experiment index](04-All-Experiments/) · [Results CSV](04-All-Experiments/results.csv) · [Reproduction guide](resources/)
+[Model checkpoints](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) · [Experiment index](05-All-Experiments/) · [Results CSV](05-All-Experiments/results.csv) · [Reproduction guide](resources/)
 
 ## From MiniPLE to accelerated MTP
 
@@ -20,7 +20,9 @@ Our best run under eight hours reached **3.016630 validation cross-entropy (CE) 
 
 The [upstream reference](https://github.com/spindro/miniple-challenge/tree/v1.0.2) reported **3.008161 CE**. We reconstructed the training corpus and ran the unchanged model for 18,310 updates on 2,999,910,400 tokens. It reached **3.009509 CE**. We use this run as the baseline because all twelve variants trained on the same reconstructed corpus.
 
-### 2. Original MTP · one distribution, three targets
+### 2. SLM Slop
+
+### 3. Original MTP · one distribution, three targets
 
 [Original MTP](03-Original-MTP/) changes the training target. For a prefix ending at position $t$, we score the next three tokens under one distribution $p_t$. The next token starts with four times the weight of the third. When all three labels are available, the initial loss at that position is
 
@@ -36,15 +38,15 @@ The third-token weight falls linearly to zero at update 1,500. The second-token 
 
 *Each point compares the two runs at the same update. Negative values favor MTP. Both panels include update 3,000, with an expanded vertical scale on the right.*
 
-At update 750, MTP’s next-token CE was 0.340 higher than that of the [matched single-token control](04-All-Experiments/08-Matched-Dense-Control-CE3.093945-5h58m/). From update 3,000 onward, MTP led at all **26 scheduled validations**. Both runs saw 1,515,520,000 tokens and used the same cooldown. Original MTP finished at **3.084107**, versus **3.093945** for the control.
+At update 750, MTP’s next-token CE was 0.340 higher than that of the [matched single-token control](05-All-Experiments/08-Matched-Dense-Control-CE3.093945-5h58m/). From update 3,000 onward, MTP led at all **26 scheduled validations**. Both runs saw 1,515,520,000 tokens and used the same cooldown. Original MTP finished at **3.084107**, versus **3.093945** for the control.
 
-### 3. Accelerated MTP · precision and learning rate
+### 4. Accelerated MTP · precision and learning rate
 
 [Accelerated MTP](02-Accelerated-MTP/) keeps the early training objective and changes how much work fits into the time budget. The compiled decoder runs large matrix products in FP16, [scales the squared-ReLU computation](02-Accelerated-MTP/src/range_mlp.py) to control activation range, and retains BF16 for the per-layer embeddings and vocabulary projection. Master parameters stay in FP32.
 
 Between updates 3,001 and 6,000, median throughput rose from **78,263 tokens/s** for original MTP to **105,264 tokens/s** for accelerated MTP. We compared 300 steady training windows per run. Both models used 10,240 vocabulary candidates in those windows. Over the full run, accelerated MTP completed 3,000 more updates than original MTP and finished about two minutes earlier.
 
-The [first accelerated run](04-All-Experiments/03-Accelerated-MTP-12k-CE3.045745-5h32m/) reached **3.045745 CE** in 12,000 updates. For the final run we doubled the peak rates, warmed up over 62 updates and used the following [schedule](02-Accelerated-MTP/src/cooldown.py).
+The [first accelerated run](05-All-Experiments/03-Accelerated-MTP-12k-CE3.045745-5h32m/) reached **3.045745 CE** in 12,000 updates. For the final run we doubled the peak rates, warmed up over 62 updates and used the following [schedule](02-Accelerated-MTP/src/cooldown.py).
 
 | Updates | NorMuon | AdamW | Training objective |
 |---|---:|---:|---|
@@ -62,7 +64,7 @@ At update **10,500** (4:50:04), the [accelerated run](02-Accelerated-MTP/results
 
 ## Working with the repository
 
-Start with the [baseline](01-Baseline-MiniPLE/), [original MTP](03-Original-MTP/) or [accelerated MTP](02-Accelerated-MTP/) folder. The [experiment index](04-All-Experiments/) links to all 13 runs. Each implementation follows the same layout.
+Start with the [baseline](01-Baseline-MiniPLE/), [original MTP](03-Original-MTP/) or [accelerated MTP](02-Accelerated-MTP/) folder. The [SLM Slop folder](04-SLM-Slop/) is reserved for the next model. The [experiment index](05-All-Experiments/) covers the 13 recorded runs. Each completed implementation follows the same layout.
 
 - `src/` contains the decoder, trainer, optimizer and evaluation scripts.
 - `configs/` records the architecture, schedule, environment and parent checkpoints.
@@ -107,8 +109,8 @@ The released weights cover the three principal endpoints. Exact continuation of 
 
 Across twelve variants, the models with the lowest CE under eight hours kept the full-width decoder. Three comparisons help explain where the training budget went.
 
-- **Narrower middle blocks.** The [384-channel decoder](04-All-Experiments/07-Width384-Ngram-CE3.090507-7h01m/) processed the full token budget in 7:01:42. Original MTP achieved lower CE with roughly half as many tokens. Exchanging information with the bypassed channels recovered 0.001562 CE, but all four benchmark scores fell.
-- **Sharing computation across tokens.** [Stride-four training](04-All-Experiments/11-Middle-Stride4-CE3.149637-7h28m/) reduced elapsed time by 34.9% at equal exposure. Restoring dense computation for the final phase left a 0.140128 CE gap to the baseline.
+- **Narrower middle blocks.** The [384-channel decoder](05-All-Experiments/07-Width384-Ngram-CE3.090507-7h01m/) processed the full token budget in 7:01:42. Original MTP achieved lower CE with roughly half as many tokens. Exchanging information with the bypassed channels recovered 0.001562 CE, but all four benchmark scores fell.
+- **Sharing computation across tokens.** [Stride-four training](05-All-Experiments/11-Middle-Stride4-CE3.149637-7h28m/) reduced elapsed time by 34.9% at equal exposure. Restoring dense computation for the final phase left a 0.140128 CE gap to the baseline.
 - **Earlier full-vocabulary scoring.** Moving exact scoring 3,000 updates earlier cost an extra 11 minutes 31 seconds at the same 8,750-update horizon. CE increased by only 0.000101.
 
 Accelerated MTP scored slightly higher than the local baseline on HellaSwag and PIQA, and lower on both ARC tasks. We report one run per configuration. The baseline used a 300 W power limit and both principal MTP runs used 310 W. The fixed validation window has 3.43% known exact overlap with training data. No run reached the 3.0000 CE goal. See [measurement limits](resources/README.md#measurement-limits) for context.
@@ -119,14 +121,14 @@ Accelerated MTP scored slightly higher than the local baseline on HellaSwag and 
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
 | [MiniPLE baseline](01-Baseline-MiniPLE/) | **3.009509** | 11:29:14 | 18,310 | 2,999,910,400 | 32.50 | 64.20 | **53.83** | 26.45 |
 | [Accelerated MTP · 72%](02-Accelerated-MTP/) | 3.016630 | 5:44:26 | 12,250 | 2,007,040,000 | **32.58** | **64.47** | 52.95 | 25.51 |
-| [Accelerated MTP · 12k](04-All-Experiments/03-Accelerated-MTP-12k-CE3.045745-5h32m/) | 3.045745 | 5:32:10 | 12,000 | 1,966,080,000 | 31.80 | 64.25 | 52.10 | 24.40 |
-| [Complementary MTP](04-All-Experiments/04-Complementary-MTP-CE3.083027-5h54m/) | 3.083027 | 5:54:38 | 9,250 | 1,515,520,000 | 31.31 | 62.40 | 51.52 | **26.54** |
+| [Accelerated MTP · 12k](05-All-Experiments/03-Accelerated-MTP-12k-CE3.045745-5h32m/) | 3.045745 | 5:32:10 | 12,000 | 1,966,080,000 | 31.80 | 64.25 | 52.10 | 24.40 |
+| [Complementary MTP](05-All-Experiments/04-Complementary-MTP-CE3.083027-5h54m/) | 3.083027 | 5:54:38 | 9,250 | 1,515,520,000 | 31.31 | 62.40 | 51.52 | **26.54** |
 | [Original MTP](03-Original-MTP/) | 3.084107 | 5:46:48 | 9,250 | 1,515,520,000 | 31.41 | 63.22 | 52.44 | 25.34 |
-| [Width 384 · exchange](04-All-Experiments/06-Width384-Context-Exchange-CE3.088946-7h13m/) | 3.088946 | 7:13:18 | 18,309 | 2,999,910,400 | 31.40 | 63.49 | 52.15 | 25.09 |
-| [Width 384 · n-grams](04-All-Experiments/07-Width384-Ngram-CE3.090507-7h01m/) | 3.090507 | 7:01:42 | 18,309 | 2,999,910,400 | 31.53 | 63.66 | 52.44 | 25.85 |
-| [Matched control](04-All-Experiments/08-Matched-Dense-Control-CE3.093945-5h58m/) | 3.093945 | 5:58:26 | 9,250 | 1,515,520,000 | 31.27 | 63.28 | 51.35 | 24.49 |
-| [Short dense](04-All-Experiments/09-Short-Dense-CE3.101557-5h38m/) | 3.101557 | 5:38:31 | 8,750 | 1,433,600,000 | 30.75 | 63.11 | 50.88 | 25.26 |
-| [Early full vocabulary](04-All-Experiments/10-Early-Full-Vocabulary-CE3.101658-5h50m/) | 3.101658 | 5:50:02 | 8,750 | 1,433,600,000 | 30.67 | 63.17 | 50.80 | 25.09 |
-| [Middle stride 4](04-All-Experiments/11-Middle-Stride4-CE3.149637-7h28m/) | 3.149637 | 7:28:49 | 18,310 | 2,999,910,400 | 30.38 | 61.86 | 50.67 | 24.23 |
-| [Multirate copy](04-All-Experiments/12-Multirate-Copy-CE3.223471-4h47m/) † | 3.223471 | 4:47:33 | 14,000 | 2,293,760,000 | 30.70 | 61.75 | 47.52 | 24.15 |
-| [Conditional values](04-All-Experiments/13-Conditional-Values-CE3.306966-4h07m/) † | 3.306966 | 4:07:00 | 6,500 | 1,064,960,000 | 30.20 | 62.19 | 48.44 | 26.11 |
+| [Width 384 · exchange](05-All-Experiments/06-Width384-Context-Exchange-CE3.088946-7h13m/) | 3.088946 | 7:13:18 | 18,309 | 2,999,910,400 | 31.40 | 63.49 | 52.15 | 25.09 |
+| [Width 384 · n-grams](05-All-Experiments/07-Width384-Ngram-CE3.090507-7h01m/) | 3.090507 | 7:01:42 | 18,309 | 2,999,910,400 | 31.53 | 63.66 | 52.44 | 25.85 |
+| [Matched control](05-All-Experiments/08-Matched-Dense-Control-CE3.093945-5h58m/) | 3.093945 | 5:58:26 | 9,250 | 1,515,520,000 | 31.27 | 63.28 | 51.35 | 24.49 |
+| [Short dense](05-All-Experiments/09-Short-Dense-CE3.101557-5h38m/) | 3.101557 | 5:38:31 | 8,750 | 1,433,600,000 | 30.75 | 63.11 | 50.88 | 25.26 |
+| [Early full vocabulary](05-All-Experiments/10-Early-Full-Vocabulary-CE3.101658-5h50m/) | 3.101658 | 5:50:02 | 8,750 | 1,433,600,000 | 30.67 | 63.17 | 50.80 | 25.09 |
+| [Middle stride 4](05-All-Experiments/11-Middle-Stride4-CE3.149637-7h28m/) | 3.149637 | 7:28:49 | 18,310 | 2,999,910,400 | 30.38 | 61.86 | 50.67 | 24.23 |
+| [Multirate copy](05-All-Experiments/12-Multirate-Copy-CE3.223471-4h47m/) † | 3.223471 | 4:47:33 | 14,000 | 2,293,760,000 | 30.70 | 61.75 | 47.52 | 24.15 |
+| [Conditional values](05-All-Experiments/13-Conditional-Values-CE3.306966-4h07m/) † | 3.306966 | 4:07:00 | 6,500 | 1,064,960,000 | 30.20 | 62.19 | 48.44 | 26.11 |

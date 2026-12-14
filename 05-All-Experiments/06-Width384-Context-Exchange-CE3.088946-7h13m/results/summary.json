@@ -1,0 +1,21 @@
+{
+  "model": "Width 384 · exchange",
+  "ce": 3.0889458805322647,
+  "perplexity": 21.953923715847324,
+  "time": "7:13:18",
+  "seconds": 25997.6102,
+  "updates": 18309,
+  "processed_tokens": 2999910400,
+  "logical_tokens": 2999746560,
+  "parameters": 146991064,
+  "HellaSwag": 31.398127862975507,
+  "PIQA": 63.49292709466812,
+  "ARC-Easy": 52.14646464646465,
+  "ARC-Challenge": 25.085324232081913,
+  "status": "exposure cap",
+  "revision": "0c036598294ac5ac97a230b9f6b42ffac07553ff",
+  "run_id": "bd7b1045c7a647c5b198818dbf09e630",
+  "checkpoint_sha256": "e75ad44c7d6bcf6284aced59cca093ce677654413991de949364102ee4664752",
+  "folder": "05-All-Experiments/06-Width384-Context-Exchange-CE3.088946-7h13m",
+  "run": "track_c_width384_context_exchange"
+}

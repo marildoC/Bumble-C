@@ -2,7 +2,7 @@
 
 Bumble-C builds on the [MiniPLE challenge](https://github.com/spindro/miniple-challenge) and its [v1.0.2 distribution](https://github.com/spindro/miniple-challenge/tree/v1.0.2). The supplied reference results and frozen validation inputs come from that project. The checkpoints attached here were trained in the experiments described in this repository.
 
-Bumble-C is joint work by [@marildoC](https://github.com/marildoC) and [@CiottoloMaggico](https://github.com/CiottoloMaggico). The release includes the versions used for these runs. Each run records the experimental source revision and separate source digests for the published tree. IDs in the manifests refer to the development repository.
+Bumble-C is joint work by [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://github.com/CiottoloMaggico), and [@AlessioCavedal](https://github.com/AlessioCavedal). The release includes the versions used for these runs. Each run records the experimental source revision and separate source digests for the published tree. IDs in the manifests refer to the development repository.
 
 The shared-negative objective credits [modded-nanoGPT PR 360](https://github.com/KellerJordan/modded-nanogpt/pull/360) in the source. Tokenization follows the [pinned nanochat tokenizer](https://huggingface.co/crellis/d18-9tpp-hf-sft). Training uses [Ultra-FineWeb](https://huggingface.co/datasets/openbmb/Ultra-FineWeb) and [Ultra-FineWeb-L3](https://huggingface.co/datasets/openbmb/Ultra-FineWeb-L3) with the revisions in [the corpus description](resources/corpus.json).
 

@@ -2,7 +2,7 @@
 
 Based on the [original MiniPLE challenge](https://github.com/spindro/miniple-challenge) · Track C · Single-GPU training speed
 
-Joint work by [@marildoC](https://github.com/marildoC) ,  [@CiottoloMaggico](https://github.com/CiottoloMaggico) , @AlesioCavedal 
+Joint work by [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://github.com/CiottoloMaggico), and [@AlessioCavedal](https://github.com/AlessioCavedal).
 
 ![Python 3.12](resources/badges/python.svg) ![PyTorch 2.8.0](resources/badges/pytorch.svg) ![NVIDIA CUDA 12.8](resources/badges/cuda.svg) ![Linux x86_64](resources/badges/linux.svg)
 

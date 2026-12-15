@@ -84,7 +84,7 @@ The [test suite](tests/) checks MiniPLE and both MTP implementations against sma
 python -m unittest discover -s tests -v
 ```
 
-The CPU checks run offline with synthetic inputs. CUDA checks run when supported. See [test setup and coverage](tests/README.md) for details.
+The CPU checks run offline with synthetic inputs. CUDA checks run when supported. See [test setup and coverage](tests/README.md) for details. Fast16 keeps its own CPU tests in [`04-Fast16/src/tests`](04-Fast16/src/tests/). Run them from `04-Fast16/src` with `python -m unittest discover -s tests`.
 
 ### Checkpoints and results
 

@@ -58,10 +58,6 @@ def verify_run(row):
         require((folder / stage["source"] / "train.py").exists(), folder)
     require(start == summary["updates"], folder)
     require(abs(sum(s["seconds"] for s in stages) - summary["seconds"]) < .005, folder)
-    if all(summary[column] is None for _, column, _, _ in TASKS):
-        # Not yet scored. The table must leave every benchmark column empty.
-        require(not (results / "benchmarks.json").exists(), folder)
-        return None, len(curve), 0
     scores = read(results / "benchmarks.json")
     require(scores["zero_shot"] and scores["limit"] is None and scores["truncated_requests"] == 0
             and scores["step"] == summary["updates"]
@@ -90,7 +86,6 @@ def main():
         runs = list(csv.DictReader(f))
     require(len({r["folder"] for r in runs}) == len(runs) == 14, "experiment count")
     revisions, counts, scored = zip(*(verify_run(row) for row in runs))
-    revisions = [rev for rev in revisions if rev is not None]
     require(all(rev == revisions[0] for rev in revisions), "benchmark revisions")
     models = index_models(read(HERE / "models.json"))
     for spec in models.values():

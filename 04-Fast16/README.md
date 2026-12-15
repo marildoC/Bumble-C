@@ -34,11 +34,20 @@ The fixed evaluation covers 262,144 targets across 128 sequences, with all 32,76
 
 Compared at the same update, the run leads the baseline through update 7,750. It trails at most validations between updates 8,000 and 13,500, by up to 0.008196 CE at update 12,250. From update 13,750 onward it leads at every validation. At update 17,500 it scored 3.008384, already below the [baseline endpoint](../01-Baseline-MiniPLE/) of 3.009509, after 7:10:16. At update 17,750 it led the baseline at the same update by 0.017764 CE. The baseline needed 18,310 updates and 11:29:14 for its endpoint.
 
-[Validation history](results/validation.csv) · [Training events](results/training.jsonl) · [Target crossing](results/target.json)
-
 ## Zero-shot evaluation
 
-Zero-shot benchmarks have not yet been measured for this checkpoint. The comparison table leaves those columns empty. Score it with `src/scripts/evaluate.py` and the [setup instructions](../resources/README.md#cuda-environment-and-scoring). The published evaluator also records the checkpoint digest, harness version, device and timing. Apart from the order of two imports it matches the evaluator of the other Bumble-C models. It is the file of development revision 8cc19b2, whose evaluation suite runs on an RTX 3090. [Source integrity](configs/source.json) keeps the original digest as well.
+| Zero-shot task | Questions | Metric | Score | Δ vs local control |
+|:--|--:|:--|--:|--:|
+| HellaSwag | 10,042 | Normalized accuracy | 33.64% | +1.14 pp |
+| PIQA | 1,838 | Accuracy | 63.98% | -0.22 pp |
+| ARC-Easy | 2,376 | Accuracy | 53.87% | +0.04 pp |
+| ARC-Challenge | 1,172 | Normalized accuracy | 25.34% | -1.11 pp |
+
+HellaSwag rose by 1.14 percentage points, the highest score among the Bumble-C models. ARC-Easy matched the baseline, with one more correct answer out of 2,376. PIQA and ARC-Challenge were lower. Each score comes from a single training run, with standard errors between 0.47 and 1.27 points.
+
+[Validation history](results/validation.csv) · [Training events](results/training.jsonl) · [Target crossing](results/target.json) · [Full evaluation](results/benchmarks.json)
+
+The benchmarks were scored on an RTX 3090 with BF16 autocast, FlashAttention and batch size 8, the protocol of the other Bumble-C scores. Scoring took 134 seconds. See the [setup instructions](../resources/README.md#cuda-environment-and-scoring). The published evaluator also records the checkpoint digest, harness version, device and timing. Apart from the order of two imports it matches the evaluator of the other Bumble-C models. It is the file of development revision 8cc19b2. The development evaluation suite ran it and first reproduced the validation CE exactly. [Source integrity](configs/source.json) keeps the original digest as well.
 
 ## Throughput
 

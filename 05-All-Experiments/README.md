@@ -7,7 +7,7 @@ The first row is the baseline trained on the reconstructed corpus. The thirteen 
 | Run | CE ↓ | Time | Updates | Tokens | HellaSwag | PIQA | ARC-E | ARC-C |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
 | [MiniPLE baseline](../01-Baseline-MiniPLE/) | 3.009509 | 11:29:14 | 18,310 | 2,999,910,400 | 32.50 | 64.20 | 53.83 | 26.45 |
-| [Fast16](../04-Fast16/) ‡ | 3.002137 | 7:17:06 | 17,750 | 2,908,160,000 | – | – | – | – |
+| [Fast16](../04-Fast16/) ‡ | 3.002137 | 7:17:06 | 17,750 | 2,908,160,000 | 33.64 | 63.98 | 53.87 | 25.34 |
 | [Accelerated MTP · 72%](../02-Accelerated-MTP/) | 3.016630 | 5:44:26 | 12,250 | 2,007,040,000 | 32.58 | 64.47 | 52.95 | 25.51 |
 | [Accelerated MTP · 12k](04-Accelerated-MTP-12k-CE3.045745-5h32m/) | 3.045745 | 5:32:10 | 12,000 | 1,966,080,000 | 31.80 | 64.25 | 52.10 | 24.40 |
 | [Complementary MTP](05-Complementary-MTP-CE3.083027-5h54m/) | 3.083027 | 5:54:38 | 9,250 | 1,515,520,000 | 31.31 | 62.40 | 51.52 | 26.54 |
@@ -23,7 +23,7 @@ The first row is the baseline trained on the reconstructed corpus. The thirteen 
 
 † Training stopped early. The controller ended multirate copy during cooldown and conditional supervision before cooldown. The width-384 runs include the first failed batch in their exposure totals.
 
-‡ Training stopped at the first scheduled validation below the upstream v1.1.0 reference loss of 3.008244, 560 updates before the scheduled end. Its zero-shot scores have not been measured yet.
+‡ Training stopped at the first scheduled validation below the upstream v1.1.0 reference loss of 3.008244, 560 updates before the scheduled end.
 
 Times are hours, minutes and seconds. Benchmark scores are percentages. HellaSwag and ARC-Challenge use length-normalized accuracy. PIQA and ARC-Easy use raw accuracy. Source folders include the recorded training arguments and commit identifiers. Four numbered index entries point to the principal implementations at the root.
 

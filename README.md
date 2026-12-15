@@ -131,15 +131,15 @@ Across thirteen variants, the models with the lowest CE under eight hours kept t
 - **Sharing computation across tokens.** [Stride-four training](05-All-Experiments/12-Middle-Stride4-CE3.149637-7h28m/) reduced elapsed time by 34.9% at equal exposure. Restoring dense computation for the final phase left a 0.140128 CE gap to the baseline.
 - **Earlier full-vocabulary scoring.** Moving exact scoring 3,000 updates earlier cost an extra 11 minutes 31 seconds at the same 8,750-update horizon. CE increased by only 0.000101.
 
-Accelerated MTP scored slightly higher than the local baseline on HellaSwag and PIQA, and lower on both ARC tasks. Fast16 has not been scored on these tasks yet. We report one run per configuration. The baseline used a 300 W power limit and both principal MTP runs used 310 W. Fast16 used 350 W on a rented RTX 3090. The fixed validation window has 3.43% known exact overlap with training data. No run reached the 3.0000 CE goal. Fast16 came closest, at 0.002137 above it. See [measurement limits](resources/README.md#measurement-limits) for context.
+Accelerated MTP scored slightly higher than the local baseline on HellaSwag and PIQA, and lower on both ARC tasks. Fast16 scored 1.14 points above the baseline on HellaSwag, the best of all runs, matched it on ARC-Easy and scored lower on PIQA and ARC-Challenge. We report one run per configuration. The baseline used a 300 W power limit and both principal MTP runs used 310 W. Fast16 used 350 W on a rented RTX 3090. The fixed validation window has 3.43% known exact overlap with training data. No run reached the 3.0000 CE goal. Fast16 came closest, at 0.002137 above it. See [measurement limits](resources/README.md#measurement-limits) for context.
 
-**Metrics.** We measure next-token CE on 262,144 fixed targets using the full vocabulary. Lower CE is better. Times are hours, minutes and seconds. Higher scores are better on the four zero-shot tasks, reported as percentages across 15,428 questions. HellaSwag and ARC-Challenge use length-normalized accuracy. PIQA and ARC-Easy use raw accuracy. Bold marks the best value in each score column. † marks early stops. ‡ marks a stop at the target loss, with zero-shot scores not yet measured. The two width-384 runs include one failed batch in processed tokens.
+**Metrics.** We measure next-token CE on 262,144 fixed targets using the full vocabulary. Lower CE is better. Times are hours, minutes and seconds. Higher scores are better on the four zero-shot tasks, reported as percentages across 15,428 questions. HellaSwag and ARC-Challenge use length-normalized accuracy. PIQA and ARC-Easy use raw accuracy. Bold marks the best value in each score column. † marks early stops. ‡ marks a stop at the target loss. The two width-384 runs include one failed batch in processed tokens.
 
 | Model | CE ↓ | Time | Updates | Tokens | HellaSwag | PIQA | ARC-E | ARC-C |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
-| [MiniPLE baseline](01-Baseline-MiniPLE/) | 3.009509 | 11:29:14 | 18,310 | 2,999,910,400 | 32.50 | 64.20 | **53.83** | 26.45 |
-| [Fast16](04-Fast16/) ‡ | **3.002137** | 7:17:06 | 17,750 | 2,908,160,000 | – | – | – | – |
-| [Accelerated MTP · 72%](02-Accelerated-MTP/) | 3.016630 | 5:44:26 | 12,250 | 2,007,040,000 | **32.58** | **64.47** | 52.95 | 25.51 |
+| [MiniPLE baseline](01-Baseline-MiniPLE/) | 3.009509 | 11:29:14 | 18,310 | 2,999,910,400 | 32.50 | 64.20 | 53.83 | 26.45 |
+| [Fast16](04-Fast16/) ‡ | **3.002137** | 7:17:06 | 17,750 | 2,908,160,000 | **33.64** | 63.98 | **53.87** | 25.34 |
+| [Accelerated MTP · 72%](02-Accelerated-MTP/) | 3.016630 | 5:44:26 | 12,250 | 2,007,040,000 | 32.58 | **64.47** | 52.95 | 25.51 |
 | [Accelerated MTP · 12k](05-All-Experiments/04-Accelerated-MTP-12k-CE3.045745-5h32m/) | 3.045745 | 5:32:10 | 12,000 | 1,966,080,000 | 31.80 | 64.25 | 52.10 | 24.40 |
 | [Complementary MTP](05-All-Experiments/05-Complementary-MTP-CE3.083027-5h54m/) | 3.083027 | 5:54:38 | 9,250 | 1,515,520,000 | 31.31 | 62.40 | 51.52 | **26.54** |
 | [Original MTP](03-Original-MTP/) | 3.084107 | 5:46:48 | 9,250 | 1,515,520,000 | 31.41 | 63.22 | 52.44 | 25.34 |

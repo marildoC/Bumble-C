@@ -20,7 +20,7 @@ Our best run under eight hours reached **3.016630 validation cross-entropy (CE) 
 
 The [upstream reference](https://github.com/spindro/miniple-challenge/tree/v1.0.2) reported **3.008161 CE**. We reconstructed the training corpus and ran the unchanged model for 18,310 updates on 2,999,910,400 tokens. It reached **3.009509 CE**. We use this run as the baseline because all twelve variants trained on the same reconstructed corpus.
 
-### 2. SLM Slop ........
+### 2. Fast16 ........
 
 ### 3. Original MTP · one distribution, three targets
 
@@ -64,7 +64,7 @@ At update **10,500** (4:50:04), the [accelerated run](02-Accelerated-MTP/results
 
 ## Working with the repository
 
-Start with the [baseline](01-Baseline-MiniPLE/), [original MTP](03-Original-MTP/) or [accelerated MTP](02-Accelerated-MTP/) folder. The [SLM Slop folder](04-SLM-Slop/) is reserved for the next model. The [experiment index](05-All-Experiments/) covers the 13 recorded runs. Each completed implementation follows the same layout.
+Start with the [baseline](01-Baseline-MiniPLE/), [original MTP](03-Original-MTP/) or [accelerated MTP](02-Accelerated-MTP/) folder. The [Fast16 folder](04-Fast16/) is reserved for the next model. The [experiment index](05-All-Experiments/) covers the 13 recorded runs. Each completed implementation follows the same layout.
 
 - `src/` contains the decoder, trainer, optimizer and evaluation scripts.
 - `configs/` records the architecture, schedule, environment and parent checkpoints.

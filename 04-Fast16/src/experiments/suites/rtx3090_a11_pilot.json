@@ -1,0 +1,244 @@
+{
+  "suite": "rtx3090_a11_pilot",
+  "description": "Overnight RTX 3090 A11 validation & convergence pilot: (1) Gate 0 unit tests; (2) A11 sync profiles (eval+ckpt, full vocab) and compile-debug trace; (3) mirrored ABBA end-to-end speedup check on smoke_ref; (4) Gate 1 speedup & health check; (5) prepare & SHA256-verify data/ultrafineweb_3b; (6) 1,500-update real-corpus convergence pilot vs baselines/3b/metrics.jsonl; (7) GO/NO-GO report.",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "power_limit_min_w": 345,
+    "power_limit_max_w": 485
+  },
+  "baseline_wait_s": 60,
+  "cooldown": {
+    "tolerance_c": 3,
+    "max_wait_s": 180,
+    "poll_s": 10,
+    "plateau_window_s": 30,
+    "plateau_delta_c": 0.5
+  },
+  "data_dir": "smoke_ref",
+  "disk_gb": 80,
+  "timeout_minutes": 240,
+  "estimate": "RTX 3090 (single GPU, 80 GB disk): Gate 0 + sync + trace + ABBA (~45 min) -> Gate 1 -> prepare_data 3B (~20 min) -> 1,500 updates (~35 min) -> report. Total ~1.7-2.2 h (~$0.50-$0.65 on Vast.ai); timeout 4.0 h.",
+  "steps": [
+    {
+      "name": "gpu_unit_tests",
+      "kind": "unittest",
+      "purpose": "Gate 0: run all unit tests (including FP16AccumCudaTests) on the RTX 3090",
+      "args": ["discover", "-s", "tests", "-v"]
+    },
+    {
+      "name": "a11_sync_eval",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A11 Primary Stack sync profile with COMPILED_EVAL=1 eval & checkpoint sampling",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "40",
+        "EVAL_INTERVAL": "20",
+        "SAVE_INTERVAL": "40",
+        "FORCE_CANDIDATES": "-1",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "COMPILED_EVAL": "1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "a11_sync_full",
+      "kind": "profile",
+      "requires": ["a11_sync_eval"],
+      "purpose": "A11 Primary Stack sync profile at full vocabulary (V=32,768)",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "40",
+        "FORCE_CANDIDATES": "0",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "COMPILED_EVAL": "1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "a11_trace_p10240",
+      "kind": "profile",
+      "requires": ["a11_sync_eval"],
+      "purpose": "A11 Primary Stack PyTorch profiler trace + Inductor debug codegen audit",
+      "env": {
+        "PROFILE_MODE": "trace",
+        "MAX_STEPS": "30",
+        "TRACE_START": "20",
+        "TRACE_STEPS": "3",
+        "TORCH_COMPILE_DEBUG": "1",
+        "FORCE_CANDIDATES": "-1",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "COMPILED_EVAL": "1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "k_ref_1",
+      "kind": "profile",
+      "requires": ["a11_sync_eval"],
+      "purpose": "Mirrored ABBA arm 1/4: BF16 reference (110 updates, full schedule)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250"
+      }
+    },
+    {
+      "name": "k_a11_1",
+      "kind": "profile",
+      "requires": ["a11_sync_eval"],
+      "purpose": "Mirrored ABBA arm 2/4: A11 Primary Stack (110 updates, full schedule)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "COMPILED_EVAL": "1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "k_a11_2",
+      "kind": "profile",
+      "requires": ["k_a11_1"],
+      "purpose": "Mirrored ABBA arm 3/4: A11 Primary Stack repeat",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "COMPILED_EVAL": "1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "k_ref_2",
+      "kind": "profile",
+      "requires": ["k_ref_1", "k_a11_2"],
+      "purpose": "Mirrored ABBA arm 4/4: BF16 reference repeat",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250"
+      }
+    },
+    {
+      "name": "gate1_check",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": [
+        "gpu_unit_tests",
+        "a11_sync_eval",
+        "a11_sync_full",
+        "k_ref_1",
+        "k_a11_1",
+        "k_a11_2",
+        "k_ref_2"
+      ],
+      "purpose": "Gate 1: verify mirrored A11 speedup >= 1.15x, 0 non-finite losses, and low skip rate",
+      "script": "scripts/check_a11_pilot.py",
+      "args": [
+        "gate1",
+        "--suite-dir",
+        "{suite_dir}",
+        "--min-speedup",
+        "1.15",
+        "--max-skip-rate",
+        "0.05",
+        "--out",
+        "{step_dir}/gate1.json"
+      ]
+    },
+    {
+      "name": "prepare_ultrafineweb_3b",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": ["gate1_check"],
+      "purpose": "Prepare data/ultrafineweb_3b, verify all 6 SHA256s, validate data, and clean HF cache",
+      "script": "scripts/prepare_and_verify_3b.py",
+      "args": [
+        "--data-dir",
+        "data/ultrafineweb_3b",
+        "--sha256-file",
+        "baselines/3b/data.sha256",
+        "--clean-hf-cache",
+        "--out",
+        "{step_dir}/data_verify.json"
+      ]
+    },
+    {
+      "name": "a11_real_1500",
+      "kind": "profile",
+      "requires": ["prepare_ultrafineweb_3b"],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "1,500-update real-corpus convergence pilot (6 evals at 250..1500 vs baselines/3b/metrics.jsonl)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "COMPILED_EVAL": "1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "pilot_report",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": ["gpu_unit_tests"],
+      "purpose": "Generate PILOT_REPORT.md and pilot_summary.json with GO/NO-GO verdict",
+      "script": "scripts/check_a11_pilot.py",
+      "args": [
+        "report",
+        "--suite-dir",
+        "{suite_dir}",
+        "--baseline-metrics",
+        "baselines/3b/metrics.jsonl",
+        "--max-ce-delta",
+        "0.02",
+        "--max-skip-rate",
+        "0.02",
+        "--md-out",
+        "{suite_dir}/PILOT_REPORT.md",
+        "--json-out",
+        "{suite_dir}/pilot_summary.json"
+      ]
+    }
+  ]
+}

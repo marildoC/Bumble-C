@@ -1,6 +1,6 @@
 # Reproduction guide
 
-[Project](../) · [Experiment table](../05-All-Experiments/) · [Three release manifests](models.json) · [Source credits](../NOTICE.md)
+[Project](../) · [Experiment table](../05-All-Experiments/) · [Four release manifests](models.json) · [Source credits](../NOTICE.md)
 
 ## Read the evidence offline
 
@@ -28,6 +28,7 @@ Use the [Releases page](https://github.com/marildoC/Bumble-C/releases/tag/models
 | `baseline` | [Reproduced control](../01-Baseline-MiniPLE/checkpoints/) | `baseline-miniple-18310.pt` |
 | `accelerated` | [Accelerated MTP](../02-Accelerated-MTP/checkpoints/) | `accelerated-mtp-12250.pt` |
 | `original` | [Original MTP](../03-Original-MTP/checkpoints/) | `original-mtp-9250.pt` |
+| `fast16` | [Fast16](../04-Fast16/checkpoints/) | `fast16-17750.pt` |
 
 The [CPU instructions](../README.md#run-a-checkpoint-on-cpu) use FP32, PyTorch scaled dot-product attention and greedy decoding. They verify the full file before loading and require a matching state dictionary. Use `--checkpoint PATH` to read a manually stored file. The native `src/scripts/generate.py` uses a different, accelerated CUDA path. Only deserialize trusted training states. The CPU path is intended for short prompts.
 
@@ -72,14 +73,17 @@ From that same source directory, with a free GPU and sufficient storage, the fol
 GPU_ID=0 OUT_DIR=runs/new-control bash scripts/train.sh --track-c
 ```
 
-For other models, `prepare_layout.py` installs only the frozen references and original distribution metadata in the chosen source tree by default. It refuses to overwrite different bytes. Use the launcher for the relevant source snapshot. `configs/execution.json` records the underlying Python arguments, while `scripts/train.sh` and `scripts/track_c_launch.py` also manage locking, source capture and launch metadata. The upstream `download_checkpoints.py` targets the supplied challenge references. Use `model_release.py` for the three Bumble-C states.
+For other models, `prepare_layout.py` installs only the frozen references and original distribution metadata in the chosen source tree by default. It refuses to overwrite different bytes. Use the launcher for the relevant source snapshot. `configs/execution.json` records the underlying Python arguments, while `scripts/train.sh` and `scripts/track_c_launch.py` also manage locking, source capture and launch metadata. The upstream `download_checkpoints.py` targets the supplied challenge references. Use `model_release.py` for the four Bumble-C states.
+
+Fast16 builds on upstream release v1.1.0 instead of v1.0. Its `configs/upstream/` folder holds that release's metadata and the records of the supplied reference run, and `prepare_layout.py` installs them in place of the shared files. To launch a new run with the archived recipe, run `GPU_ID=0 OUT_DIR=runs/new-fast16 bash scripts/train.sh` from `04-Fast16/src` with the launcher variables listed in its [README](../04-Fast16/).
 
 ## Branches and training constraints
 
 - The [NorMuon prefix](prefixes/normuon/) feeds the short dense, earlier scoring and matched control runs. See the parent digests in their configurations.
 - [Original MTP](../03-Original-MTP/) uses `--track-c --normuon --future-supervision candidate --dense-endpoint 9250`. Its launcher requires the matching corpus manifest, gate panel and timing measurements. The original source includes the measurement code. The optional `--receipts NEW_DIR` on `prepare_layout.py` stages the archived inputs for an identical reconstruction. These receipts describe the measured hardware only.
 - [Accelerated MTP](../02-Accelerated-MTP/) uses the [double-rate stage](prefixes/double/) through update 4,250 and the [continuation](prefixes/continuation/) through 6,000. The final implementation applies the 72% rate and makes the extra 250 updates conditional on the observed budget. See the [decision](../02-Accelerated-MTP/configs/cooldown.json) and [lineage](../02-Accelerated-MTP/configs/lineage.json).
-- Some historical launchers check a specific parent digest, source, hardware measurement or data manifest. Restoring those exact branches needs the associated intermediate state and original records. The three release files are final endpoints. For a fresh replication, recreate and verify those prerequisites before using the branch launcher. A different tokenizer path or library version can change a metadata digest even when binary streams agree. Keep the original checks intact.
+- Some historical launchers check a specific parent digest, source, hardware measurement or data manifest. Restoring those exact branches needs the associated intermediate state and original records. The four release files are final endpoints. For a fresh replication, recreate and verify those prerequisites before using the branch launcher. A different tokenizer path or library version can change a metadata digest even when binary streams agree. Keep the original checks intact.
+- Fast16 trains from scratch on the same binary streams as the baseline. Its four training streams match the SHA-256 digests in [the historical manifest](track_c_manifest.json). Its recorded metadata fingerprint differs, because the corpus was prepared separately. It stops at the first scheduled validation at or below the v1.1.0 reference loss, so its endpoint precedes the scheduled update 18,310.
 - Machine-bound GPU identifiers were removed. Launchers that require a specific GPU read `MINIPLE_GPU_UUID`. For an allocated GPU at index zero, set `export MINIPLE_GPU_UUID="$(nvidia-smi -i 0 --query-gpu=uuid --format=csv,noheader)"`. The multirate evaluator respects `EVAL_PYTHON` and otherwise uses the current interpreter. One help string escapes the percent sign for argparse. Original and published source digests are both retained.
 
 ## Measurement limits

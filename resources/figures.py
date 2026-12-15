@@ -17,6 +17,7 @@ TEAL = "#006E61"
 BASE = "#485A79"
 MTP = "#B34813"
 FAST = "#00796C"
+FAST16 = "#6B3FA0"
 GRID = "#DCE2E9"
 PAPER = "#FAFCFE"
 
@@ -139,8 +140,9 @@ def compare(data):
         ("control", "Reproduced baseline", BASE, "s"),
         ("track_c_temporary_multitoken", "Original MTP", MTP, "^"),
         ("cooldown72", "Accelerated MTP · 72%", FAST, "o"),
+        ("rtx3090_track_c_3b_cand", "Fast16", FAST16, "D"),
     ]
-    endpoints = {}
+    endpoints, trains = {}, {}
     for run, label, color, marker in series:
         folder = experiment(data, run)
         validation = rows(folder / "validation.csv")
@@ -151,7 +153,7 @@ def compare(data):
         upper.scatter(x[-1], y[-1], marker=marker, edgecolor="white", color=color, s=72, zorder=4)
         endpoints[run] = x[-1], y[-1], color
         with (folder / "training.jsonl").open(encoding="utf-8") as f:
-            windows = [json.loads(line) for line in f]
+            windows = trains[run] = [json.loads(line) for line in f]
         lower.scatter([w["elapsed_seconds"] / 3600 for w in windows],
                       [w["tokens_per_second"] / 1000 for w in windows],
                       marker=marker, s=9, linewidths=0, c=color, alpha=.56)
@@ -164,22 +166,23 @@ def compare(data):
     threshold = endpoints["track_c_temporary_multitoken"][1]
     upper.axhline(threshold, color=MTP, linewidth=.9, ls=(0, (5, 4)), alpha=.8)
     upper.text(.20, threshold + .009, "Original MTP endpoint", fontsize=9.8, color=MTP)
+    offsets = {"control": ((-2, 20), "right"), "track_c_temporary_multitoken": ((0, -22), "center"),
+               "cooldown72": ((12, -10), "left"), "rtx3090_track_c_3b_cand": ((12, 5), "left")}
     for run, (x, y, color) in endpoints.items():
-        right = run == "control"
-        upper.annotate(f"{y:.6f}", (x, y),
-                       xytext=((-2, 20) if right else (12, 5)), textcoords="offset points",
-                       color=color, ha="right" if right else "left", fontsize=10.7, weight="bold")
+        offset, align = offsets[run]
+        upper.annotate(f"{y:.6f}", (x, y), xytext=offset, textcoords="offset points",
+                       color=color, ha=align, fontsize=10.7, weight="bold")
         if run == "cooldown72":
-            first = next(w for w in windows if w["candidate_min"] == 32768 and w["step"] > 9500)
+            first = next(w for w in trains[run] if w["candidate_min"] == 32768 and w["step"] > 9500)
             anchor = (first["elapsed_seconds"] / 3600, first["tokens_per_second"] / 1000)
-            lower.annotate("Full vocabulary from update 9,501", xy=anchor, xytext=(6.15, 98),
+            lower.annotate("Full vocabulary from update 9,501", xy=anchor, xytext=(7.75, 93),
                            fontsize=10.6, color=FAST, va="center",
                            arrowprops=dict(arrowstyle="-", color=FAST, lw=1, shrinkB=4))
-    lower.set(ylim=(60, 110), yticks=[60, 70, 80, 90, 100, 110])
+    lower.set(ylim=(60, 125), yticks=[60, 70, 80, 90, 100, 110, 120])
     lower.set_ylabel("Thousand tokens/s", fontsize=11, color=INK, labelpad=9)
     lower.set_xlabel("Elapsed training time (hours)", labelpad=10, fontsize=11, color=INK)
     fig.legend(*upper.get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(.52, .995),
-               frameon=False, ncol=3, fontsize=11.4, labelcolor=INK, markerscale=1.7,
+               frameon=False, ncol=4, fontsize=11.4, labelcolor=INK, markerscale=1.7,
                columnspacing=2.8, handlelength=2.6)
     save(fig, ROOT / "resources/learning.png")
 

@@ -39,4 +39,4 @@ Validation CE improved by 0.001080 versus original MTP. A separate endpoint pane
 
 [Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../../resources/)
 
-The release includes source and measurements for this run. Its weights are outside the three-model release.
+The release includes source and measurements for this run. Its weights are outside the four-model release.

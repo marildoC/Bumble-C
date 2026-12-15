@@ -92,6 +92,22 @@ The run also set `TORCHINDUCTOR_COMPILE_THREADS=8` and `OMP_NUM_THREADS=4`. From
 
 </details>
 
+## Raw evidence and development records
+
+The trainer wrote [metrics.jsonl](results/metrics.jsonl), the unconverted event log behind the validation curve and training windows. [result.json](results/result.json) follows the course result template. It records the target crossing, both timers, peak memory, correctness checks and limitations. The [data verification](results/data-verify.json) confirms all six SHA-256 digests and records 2,080 seconds of preparation.
+
+The [RTX 3090 evaluation suite](results/evaluation-suite/EVAL_REPORT.md) produced the zero-shot scores. It first reran the [GPU unit tests](results/evaluation-suite/gpu-unit-tests.txt) and checked the uploaded checkpoint, then [reproduced the frozen CE](results/evaluation-suite/frozen-validation.json) exactly. The [development ledger](development/) lists every attempt, including failed launches and the short pilots that separate FP16 execution from the learning-rate change.
+
+The development report produced five figures:
+
+- [Validation CE against consumed tokens](results/plots/val-ce-vs-tokens.png), with the target, the data-mixture switch and the cooldown marked.
+- [Validation CE against elapsed time](results/plots/val-ce-vs-time.png).
+- [Training loss by candidate width](results/plots/train-loss-by-width.png).
+- [Throughput and gradient stability](results/plots/throughput-and-stability.png).
+- [Engineering progression](results/plots/track-c-progression.png).
+
+The curves and the progression figure compare Fast16 with the supplied assignment run. That reference ran at 390 W and its time is a complete-run endpoint, not a saved first crossing, so it is not a matched Track C reference.
+
 [Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../resources/)
 
 [Download checkpoint](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/fast16-17750.pt) · [Load and verify](checkpoints/)

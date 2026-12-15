@@ -159,7 +159,7 @@
     "scripts/codegen_facts.py": "29dceca721f5cd12d25c6f7b7d730fbc961ae0ffe444117a9ae6ef4113787d13",
     "scripts/debug.sh": "1eadb24be7d8ad40fc36dbbb8e88eed248769538bb417c8dca3ac95c2282f19e",
     "scripts/download_checkpoints.py": "561cfef8c7eb6c280f38d6749ce0a9885c587de32577cb19c9b68097b1d42976",
-    "scripts/evaluate.py": "15d2f9f774a608d94e8d0c7970f5519623ad6210aae977084af370c965fbdcd4",
+    "scripts/evaluate.py": "3a8c553aba438e6d3aef6260f8628f6a63e9325b39c1b2908d7f97c2be415139",
     "scripts/evaluate_loss.py": "bbaffce6fb4ca808e7be43b080eecd07fe734328f6cd58f926a9d2f62ff337f3",
     "scripts/gemm_precision.py": "0a34b02a2671af2a15320aaa5a1a56e3a0a789390e831a9183c8e72e8c0b8983",
     "scripts/generate.py": "c44539209b9872e756fcd3177673049ff3688019e57c2037e610237e62e01fab",

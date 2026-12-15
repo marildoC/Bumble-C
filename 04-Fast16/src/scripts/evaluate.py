@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import json
 import sys
+import time
 from pathlib import Path
 
 import torch
@@ -15,6 +17,7 @@ from lm_eval.tasks._yaml_loader import load_yaml
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from validation_reference import sha256_file, verify_tokenizer_reference
 from model import MiniPLE, MiniPLEConfig
 from tokenizer_utils import load_fixed_nanochat_tokenizer
 
@@ -123,6 +126,8 @@ def main():
     if args.batch_size < 1 or (args.limit is not None and args.limit < 1):
         parser.error("--batch-size and --limit must be positive")
     torch.set_float32_matmul_precision("high")
+    start = time.monotonic()
+    tokenizer_sha = verify_tokenizer_reference(args.data_dir / "tokenizer.json")
     model = MiniPLEHarness(args.checkpoint, args.data_dir, args.batch_size)
     manager = TaskManager()
     configs = []
@@ -138,6 +143,13 @@ def main():
     )
     report = {
         "checkpoint": str(args.checkpoint),
+        "checkpoint_sha256": sha256_file(args.checkpoint),
+        "tokenizer_sha256": tokenizer_sha,
+        "harness_version": importlib.metadata.version("lm_eval"),
+        "harness_install": json.loads(importlib.metadata.distribution("lm_eval").read_text("direct_url.json") or "{}").get("vcs_info"),
+        "device": str(model.device), "batch_size": args.batch_size,
+        "torch_version": str(torch.__version__), "evaluation_seconds": time.monotonic() - start,
+        "n_samples": result.get("n-samples", {}),
         "step": model.step,
         "zero_shot": True,
         "limit": args.limit,

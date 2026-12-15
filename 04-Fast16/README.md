@@ -38,7 +38,7 @@ Compared at the same update, the run leads the baseline through update 7,750. It
 
 ## Zero-shot evaluation
 
-Zero-shot benchmarks have not yet been measured for this checkpoint. The comparison table leaves those columns empty. Score it with `src/scripts/evaluate.py` and the [setup instructions](../resources/README.md#cuda-environment-and-scoring).
+Zero-shot benchmarks have not yet been measured for this checkpoint. The comparison table leaves those columns empty. Score it with `src/scripts/evaluate.py` and the [setup instructions](../resources/README.md#cuda-environment-and-scoring). The published evaluator also records the checkpoint digest, harness version, device and timing. Apart from the order of two imports it matches the evaluator of the other Bumble-C models. It is the file of development revision 8cc19b2, whose evaluation suite runs on an RTX 3090. [Source integrity](configs/source.json) keeps the original digest as well.
 
 ## Throughput
 

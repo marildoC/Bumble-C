@@ -1,0 +1,12 @@
+{
+  "plan": "experiments/suites/rtx3090_eval_slm.json",
+  "files": [
+    {
+      "path": "runs/rtx3090_track_c_3b_cand/target_reached.pt",
+      "bytes": 1407276251,
+      "sha256": "c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523",
+      "ok": true
+    }
+  ],
+  "problems": []
+}

@@ -1,0 +1,238 @@
+{
+  "suite": "rtx3090_eval_slm",
+  "plan": {
+    "suite": "rtx3090_eval_slm",
+    "description": "Post-training evaluation of the verified Track C 3B checkpoint (ledger rows 87-88), for publication in Bumble-C as SLM Slop: (1) Gate 0 unit tests on the RTX 3090; (2) SHA256 check of the uploaded target_reached.pt before anything loads it; (3) frozen validation CE in BF16, batch 20 (must reproduce 3.0021373480558395); (4) install the pinned evaluation harness (requirements-eval.txt) without changing torch; (5) zero-shot HellaSwag, PIQA, ARC-Easy and ARC-Challenge, full question sets, batch 8, the protocol of the Bumble-C scores; (6) report with the gates. No training and no timing: steps skip the thermal cool-down. The plan needs no training data (data_dir none).",
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3090",
+      "power_limit_min_w": 250,
+      "power_limit_max_w": 500
+    },
+    "baseline_wait_s": 0,
+    "cooldown": {
+      "tolerance_c": 3,
+      "max_wait_s": 0,
+      "poll_s": 10
+    },
+    "data_dir": "none",
+    "disk_gb": 50,
+    "timeout_minutes": 90,
+    "estimate": "RTX 3090: environment install ~10 min (outside the suite), unit tests ~5 min, CE ~1 min, harness install ~3 min, zero-shot ~4 min (Bumble-C scored the same tasks in 238-244 s) plus dataset downloads. Total ~25 min; timeout 1.5 h. The 1.4 GB checkpoint upload happens before the suite starts and depends on the local uplink.",
+    "uploads": [
+      {
+        "path": "runs/rtx3090_track_c_3b_cand/target_reached.pt",
+        "bytes": 1407276251,
+        "sha256": "c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523",
+        "purpose": "Target checkpoint of the verified 3B run (ledger row 87), saved at update 17,750"
+      }
+    ],
+    "steps": [
+      {
+        "name": "gpu_unit_tests",
+        "kind": "unittest",
+        "skip_cooldown": true,
+        "purpose": "Gate 0: every unit test on the RTX 3090, before the harness is installed",
+        "args": [
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      },
+      {
+        "name": "verify_uploads",
+        "kind": "script",
+        "skip_cooldown": true,
+        "purpose": "Check the uploaded checkpoint's size and SHA256 before any step loads the pickle",
+        "script": "scripts/verify_uploads.py",
+        "args": [
+          "--plan",
+          "experiments/suites/rtx3090_eval_slm.json",
+          "--out",
+          "{step_dir}/uploads.json"
+        ]
+      },
+      {
+        "name": "eval_loss_bf16",
+        "kind": "script",
+        "skip_cooldown": true,
+        "requires": [
+          "verify_uploads"
+        ],
+        "purpose": "Frozen validation CE, BF16, batch 20 (trainer and evaluator gave 3.0021373480558395)",
+        "script": "scripts/evaluate_loss.py",
+        "args": [
+          "--checkpoint",
+          "runs/rtx3090_track_c_3b_cand/target_reached.pt",
+          "--data-dir",
+          "baselines/validation",
+          "--batch-size",
+          "20",
+          "--dtype",
+          "bf16",
+          "--out",
+          "{step_dir}/validation.json"
+        ]
+      },
+      {
+        "name": "install_eval_harness",
+        "kind": "script",
+        "skip_cooldown": true,
+        "requires": [
+          "gpu_unit_tests"
+        ],
+        "purpose": "Install lm-evaluation-harness at the commit pinned in requirements-eval.txt; fail if torch changes",
+        "script": "scripts/install_eval_harness.py",
+        "args": [
+          "--out",
+          "{step_dir}/harness.json"
+        ]
+      },
+      {
+        "name": "zero_shot",
+        "kind": "script",
+        "skip_cooldown": true,
+        "requires": [
+          "verify_uploads",
+          "install_eval_harness"
+        ],
+        "purpose": "Zero-shot HellaSwag, PIQA, ARC-Easy, ARC-Challenge: full question sets, no --limit, batch 8",
+        "script": "scripts/evaluate.py",
+        "args": [
+          "--checkpoint",
+          "runs/rtx3090_track_c_3b_cand/target_reached.pt",
+          "--data-dir",
+          "baselines/validation",
+          "--batch-size",
+          "8",
+          "--out",
+          "{step_dir}/benchmarks.json"
+        ]
+      },
+      {
+        "name": "eval_report",
+        "kind": "script",
+        "skip_cooldown": true,
+        "requires": [
+          "eval_loss_bf16",
+          "zero_shot"
+        ],
+        "purpose": "EVAL_REPORT.md and eval_summary.json: CE reproduction, checkpoint identity, complete question sets",
+        "script": "scripts/check_eval_suite.py",
+        "args": [
+          "--loss-json",
+          "{suite_dir}/eval_loss_bf16/validation.json",
+          "--benchmarks-json",
+          "{suite_dir}/zero_shot/benchmarks.json",
+          "--expected-ce",
+          "3.0021373480558395",
+          "--expected-step",
+          "17750",
+          "--checkpoint-sha256",
+          "c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523",
+          "--md-out",
+          "{suite_dir}/EVAL_REPORT.md",
+          "--json-out",
+          "{suite_dir}/eval_summary.json"
+        ]
+      }
+    ]
+  },
+  "started_unix": 1797327661.402314,
+  "status": "completed",
+  "steps": [
+    {
+      "name": "gpu_unit_tests",
+      "kind": "unittest",
+      "start_temperature_c": 38.0,
+      "cooldown_waited_s": 0.0,
+      "cooldown_reached": true,
+      "cooldown_reason": "skipped",
+      "started_unix": 1797327661.4673002,
+      "status": "succeeded",
+      "ended_unix": 1797327894.1411746,
+      "exit_code": 0,
+      "end_temperature_c": 47.0,
+      "uuid": "GPU-removed"
+    },
+    {
+      "name": "verify_uploads",
+      "kind": "script",
+      "start_temperature_c": 47.0,
+      "cooldown_waited_s": 0.0,
+      "cooldown_reached": true,
+      "cooldown_reason": "skipped",
+      "started_unix": 1797327894.1601274,
+      "status": "succeeded",
+      "ended_unix": 1797327894.9079673,
+      "exit_code": 0,
+      "end_temperature_c": 47.0,
+      "uuid": "GPU-removed"
+    },
+    {
+      "name": "eval_loss_bf16",
+      "kind": "script",
+      "start_temperature_c": 47.0,
+      "cooldown_waited_s": 0.0,
+      "cooldown_reached": true,
+      "cooldown_reason": "skipped",
+      "started_unix": 1797327894.925955,
+      "status": "succeeded",
+      "ended_unix": 1797327901.738528,
+      "exit_code": 0,
+      "end_temperature_c": 51.0,
+      "uuid": "GPU-removed"
+    },
+    {
+      "name": "install_eval_harness",
+      "kind": "script",
+      "start_temperature_c": 51.0,
+      "cooldown_waited_s": 0.0,
+      "cooldown_reached": true,
+      "cooldown_reason": "skipped",
+      "started_unix": 1797327901.757781,
+      "status": "succeeded",
+      "ended_unix": 1797327930.7898958,
+      "exit_code": 0,
+      "end_temperature_c": 37.0,
+      "uuid": "GPU-removed"
+    },
+    {
+      "name": "zero_shot",
+      "kind": "script",
+      "start_temperature_c": 37.0,
+      "cooldown_waited_s": 0.0,
+      "cooldown_reached": true,
+      "cooldown_reason": "skipped",
+      "started_unix": 1797327930.8113465,
+      "status": "succeeded",
+      "ended_unix": 1797328067.7667913,
+      "exit_code": 0,
+      "end_temperature_c": 50.0,
+      "uuid": "GPU-removed"
+    },
+    {
+      "name": "eval_report",
+      "kind": "script",
+      "start_temperature_c": 50.0,
+      "cooldown_waited_s": 0.0,
+      "cooldown_reached": true,
+      "cooldown_reason": "skipped",
+      "started_unix": 1797328067.7855392,
+      "status": "succeeded",
+      "ended_unix": 1797328067.8262732,
+      "exit_code": 0,
+      "end_temperature_c": 50.0,
+      "uuid": "GPU-removed"
+    }
+  ],
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "uuid": "GPU-removed",
+    "power_limit_w": 390.0,
+    "temperature_c": 38.0
+  },
+  "baseline_temperature_c": 38.0,
+  "baseline_wait_s": 0,
+  "ended_unix": 1797328067.826603
+}

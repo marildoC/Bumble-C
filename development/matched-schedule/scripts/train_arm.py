@@ -71,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
                    cwd=src, check=True, env=dict(env, CUDA_VISIBLE_DEVICES=""))
     subprocess.run([sys.executable, "scripts/track_c_launch.py", "verify", str(data)], cwd=src, check=True)
     env["CUDA_VISIBLE_DEVICES"] = gpu_uuid()
+    # Match scripts/train.sh: accelerated-mtp's launcher checks disk_usage(run_dir) before mkdir.
+    run_dir.mkdir(parents=True, exist_ok=True)
     command = train_command(src, data, run_dir, spec["train_args"], args.stop_after_update)
     write_json(args.out / "arm.json", {"arm": args.arm, "spec": spec, "command": command,
                                        "source": str(src), "pilot_stop": args.stop_after_update})

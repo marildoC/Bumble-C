@@ -179,6 +179,106 @@ class MaterializedArms(unittest.TestCase):
         self.assertTrue(run.gate(6250, 3.3, None, None, None))
         self.assertEqual(events[-1][0], "accelerator_health")
 
+    def test_meter_restore_accepts_matched_and_stop_on_target_flags(self):
+        import os
+        from unittest import mock
+
+        for arm, spec in ARMS["arms"].items():
+            with self.subTest(arm=arm), tempfile.TemporaryDirectory() as tmp:
+                src = common.arm_source(self.suite, arm)
+                out = Path(tmp) / "run"
+                seg1, seg2 = "seg1", "seg2"
+                (out / "segments" / seg1).mkdir(parents=True)
+                (out / "segments" / seg2).mkdir(parents=True)
+                ckpt_path = out / "latest.pt"
+                ckpt_path.write_bytes(b"ckpt")
+                argv = ["--data-dir", str(Path(tmp) / "data"), "--out-dir", str(out),
+                        "--resume", str(ckpt_path), *spec["train_args"]]
+                with source_modules(src):
+                    import track_c as tc
+                    import train
+                    with mock.patch.object(sys, "argv", ["train.py", *argv]):
+                        args = train.parse_args()
+                    sources = {p.name: "0" * 64 for p in src.glob("*.py")}
+                    env_json = {"run_id": "run1", "corpus": {"a": "1"}, "source_sha256": sources}
+                    (out / "segments" / seg2 / "environment.json").write_text(json.dumps(env_json))
+                    (out / "attempts.jsonl").write_text(
+                        json.dumps({"segment": seg1}) + "\n" + json.dumps({"segment": seg2}) + "\n"
+                    )
+                    (out / "metrics.jsonl").write_text(
+                        json.dumps({"event": "checkpoint", "segment": seg1, "step": 250, "tokens": 250 * 163840})
+                        + "\n"
+                    )
+                    (out / "segments" / seg1 / "training-exposures.tsv").write_text("")
+                    with mock.patch.dict(os.environ, {"MINIPLE_LAUNCH_NS": "1", "MINIPLE_SEGMENT": seg2}):
+                        meter = tc.RunMeter(args)
+                    saved_args = dict(vars(args), resume=None, out_dir=out)
+                    loaders = {
+                        "stage1": {"pos": 0, "rng": 0},
+                        "val": {"pos": 0, "rng": 0},
+                        "decay_l2": {"pos": 0, "rng": 0},
+                        "decay_l3": {"loaders": {"l2": {"pos": 0, "rng": 0}, "qa": {"pos": 0, "rng": 0},
+                                                 "style": {"pos": 0, "rng": 0}}, "index": 0, "pattern": ()},
+                        "sampled_softmax": {"sweep_offset": 0},
+                    }
+                    ckpt = {
+                        "step": 249, "model": {}, "optimizer": {}, "scaler": {},
+                        "schedule": {"tokens_per_step": 163840}, "loader_states": loaders,
+                        "torch_rng": 0, "numpy_rng": 0, "python_rng": 0, "args": saved_args,
+                        "track_c": {
+                            "version": 1, "run_id": "run1", "segment": seg1, "completed_updates": 250,
+                            "sources": meter.sources, "tokens": 250 * 163840, "exposure_exact": True,
+                            "replay_bound": 0, "corpus": {"a": "1"}, "previous": None, "first": None,
+                        },
+                    }
+                    if hasattr(meter, "_restore_state"):
+                        meter._restore_state(ckpt, args, ckpt_path, common.sha256_file(ckpt_path))
+                    else:
+                        meter.restore(ckpt, args, ckpt_path)
+                    self.assertEqual(meter.tokens, 250 * 163840)
+
+    def test_train_arm_creates_run_dir_for_accelerated_capacity_check(self):
+        import io
+        from unittest import mock
+
+        src = common.arm_source(self.suite, "accelerated-mtp")
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing_run"
+            # Without run_dir created, accelerated-mtp's launcher fails in shutil.disk_usage(out).
+            with source_modules(src):
+                sys.path.insert(0, str(src / "scripts"))
+                try:
+                    import track_c_launch
+                    with self.assertRaises(FileNotFoundError):
+                        track_c_launch.checkpoint_capacity(missing)
+                finally:
+                    sys.path.remove(str(src / "scripts"))
+                    sys.modules.pop("track_c_launch", None)
+
+            out = Path(tmp) / "step_out"
+            run_dir_existed = []
+
+            class FakeProc:
+                stdout = io.StringIO("")
+
+                def wait(self):
+                    return 0
+
+            def fake_popen(cmd, **kwargs):
+                run_dir_existed.append((out / "run").is_dir())
+                return FakeProc()
+
+            with mock.patch.object(train_arm, "gpu_uuid", return_value="GPU-TEST"), \
+                 mock.patch.object(train_arm.subprocess, "run", return_value=None), \
+                 mock.patch.object(train_arm.subprocess, "Popen", side_effect=fake_popen):
+                code = train_arm.main([
+                    "--arm", "accelerated-mtp", "--suite-dir", str(self.suite),
+                    "--data-dir", str(Path(tmp) / "data"), "--out", str(out),
+                    "--stop-after-update", "250",
+                ])
+            self.assertEqual(code, 0)
+            self.assertEqual(run_dir_existed, [True])
+
 
 def write_run(run_dir: Path, ces: list[float], *, final="complete", target_at=None):
     """A minimal raw event log in the snapshots' Track C format."""
@@ -303,6 +403,79 @@ class RunSummaryAndReport(unittest.TestCase):
         self.assertEqual(command[split + 2:split + 4], ["-u", "train.py"])
         self.assertEqual(command[-2:], ["--stop-after-update", "250"])
 
+    def test_early_stopped_full_run_fails_report_gate_but_pilot_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            suite = Path(tmp)
+            for prefix, reason in (("train", "numerical_health"), ("pilot", None)):
+                run = suite / f"{prefix}_baseline" / "run"
+                write_run(run, [3.5], final="partial")
+                if reason:
+                    with (run / "metrics.jsonl").open("a") as f:
+                        f.write(json.dumps({"event": "future_supervision_finish", "segment": "s",
+                                            "seconds": 2505.0, "step": 250, "reason": reason}) + "\n")
+                ckpt = run / "partial_250.pt"
+                ckpt.write_bytes(b"ckpt")
+                sha = common.sha256_file(ckpt)
+                eval_dir = suite / "eval_baseline"
+                common.write_json(eval_dir / "checkpoint.json",
+                                  {"checkpoint": ckpt.name, "checkpoint_sha256": sha})
+                common.write_json(eval_dir / "frozen-validation.json",
+                                  {"step": 250, "loss": 3.5, "checkpoint_sha256": sha})
+                results = {task: {"sample_len": n, f"{metric},none": 0.5}
+                           for task, _, metric, n in report.TASKS}
+                common.write_json(eval_dir / "benchmarks.json",
+                                  {"checkpoint_sha256": sha, "limit": None,
+                                   "truncated_requests": 0, "results": results})
+                row = report.arm_row("baseline", ARMS["arms"]["baseline"], suite, TARGET, run_prefix=prefix)
+                if prefix == "train":
+                    self.assertFalse(row["passed"])
+                    self.assertIn("run stopped (numerical_health)", row["failures"])
+                else:
+                    self.assertTrue(row["passed"], row["failures"])
+
+    def test_multiresume_summary_sums_segment_clocks_and_prunes_discarded_tail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run"
+            (run / "segments" / "s1").mkdir(parents=True)
+            (run / "segments" / "s2").mkdir(parents=True)
+            (run / "attempts.jsonl").write_text(
+                json.dumps({"segment": "s1"}) + "\n" + json.dumps({"segment": "s2"}) + "\n"
+            )
+            (run / "segments" / "s1" / "exit.json").write_text(json.dumps({"seconds": 5000.0}))
+            (run / "segments" / "s2" / "exit.json").write_text(json.dumps({"seconds": 3000.0}))
+            rows = [
+                {"event": "start", "segment": "s1", "seconds": 1.0, "step": 0, "tokens": 0, "run_id": "r"},
+                {"event": "training_start", "segment": "s1", "seconds": 5.0, "step": 0, "tokens": 0},
+                {"event": "validation", "segment": "s1", "seconds": 1000.0, "step": 250,
+                 "tokens": 250 * 163840, "loss": 3.20, "eligible": True},
+                {"event": "checkpoint", "segment": "s1", "seconds": 1002.0, "step": 250,
+                 "tokens": 250 * 163840, "roles": ["latest.pt"]},
+                # Discarded tail after s1 checkpoint (crashed before saving step 500).
+                {"event": "validation", "segment": "s1", "seconds": 4000.0, "step": 500,
+                 "tokens": 500 * 163840, "loss": 3.005, "eligible": True},
+                # Resumed segment s2 from s1 checkpoint at step 250.
+                {"event": "start", "segment": "s2", "seconds": 2.0, "step": 250, "tokens": 250 * 163840,
+                 "run_id": "r", "parent": {"run_id": "r", "segment": "s1", "step": 250,
+                                           "anchor_event": "checkpoint"}},
+                {"event": "training_start", "segment": "s2", "seconds": 6.0, "step": 250, "tokens": 250 * 163840},
+                {"event": "validation", "segment": "s2", "seconds": 1500.0, "step": 500,
+                 "tokens": 500 * 163840, "loss": 3.05, "eligible": True},
+                {"event": "validation", "segment": "s2", "seconds": 2900.0, "step": 750,
+                 "tokens": 750 * 163840, "loss": 3.007, "eligible": True},
+                {"event": "checkpoint", "segment": "s2", "seconds": 2905.0, "step": 750,
+                 "tokens": 750 * 163840, "roles": ["target.pt", "partial_750.pt"]},
+                {"event": "target_stop", "segment": "s2", "seconds": 2905.0, "step": 750},
+                {"event": "partial", "segment": "s2", "seconds": 2906.0, "step": 750, "tokens": 750 * 163840},
+            ]
+            (run / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+            s = common.summarize_run(run, TARGET)
+            self.assertEqual(s["status"], "reached")
+            self.assertEqual(s["scheduled_validations"], 3)
+            self.assertEqual(s["qualifying"]["step"], 750)
+            self.assertEqual(s["preceding"]["ce"], 3.05)
+            self.assertEqual(s["primary_seconds_to_target"], 5000.0 + 2905.0)
+            self.assertEqual(s["secondary_seconds_to_target"], 5000.0 + 2905.0 - 5.0)
+
 
 class PlansAndRunner(unittest.TestCase):
     def test_every_plan_validates_and_dry_runs(self):
@@ -350,7 +523,9 @@ class PlansAndRunner(unittest.TestCase):
         script = vast.build_remote_script("development/matched-schedule/suites/rtx3090_matched_all.json",
                                           plan, commit="abc")
         self.assertLess(script.index("GPU check"), script.index("apt-get"))
-        self.assertLess(script.index("GPU check"), script.index("install.sh"))
+        self.assertLess(script.index("apt-get"), script.index("git config"))
+        self.assertLess(script.index("git config"), script.index("git rev-parse HEAD"))
+        self.assertLess(script.index("git rev-parse HEAD"), script.index("install.sh"))
         self.assertIn("p >= 344.5 && p <= 355.5", script)
         self.assertIn("--no-same-owner", script)
         self.assertIn("git rev-parse HEAD", script)

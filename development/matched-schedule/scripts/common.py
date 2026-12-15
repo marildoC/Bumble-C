@@ -65,10 +65,34 @@ def segment_offsets(run_dir: Path) -> dict[str, float]:
     return offsets
 
 
+def surviving_events(rows: list[dict]) -> list[dict]:
+    """Prune discarded post-checkpoint tails from crashed segments, matching track_c.surviving."""
+    if not any(row.get("segment") for row in rows):
+        return rows
+    chunks = []
+    end = len(rows)
+    while end:
+        start = next((i for i in range(end - 1, -1, -1) if rows[i]["event"] == "start"), None)
+        if start is None:
+            return rows
+        chunks.append(rows[start:end])
+        parent = rows[start].get("parent")
+        if not parent or parent.get("run_id") != rows[start].get("run_id"):
+            break
+        anchor_event = parent.get("anchor_event", "checkpoint")
+        index = next((i for i in range(start - 1, -1, -1) if rows[i]["event"] == anchor_event
+                      and rows[i].get("segment") == parent.get("segment")
+                      and rows[i].get("step") == parent.get("step")), None)
+        if index is None:
+            return rows
+        end = index + 1
+    return [row for chunk in reversed(chunks) for row in chunk]
+
+
 def summarize_run(run_dir: Path, target_ce: float) -> dict:
     """Track C facts of one run from its raw events. Nothing is interpolated."""
     run_dir = Path(run_dir)
-    events = read_events(run_dir)
+    events = surviving_events(read_events(run_dir))
     if not events:
         return {"status": "missing", "run_dir": str(run_dir)}
     offsets = segment_offsets(run_dir)

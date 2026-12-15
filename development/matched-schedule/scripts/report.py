@@ -48,6 +48,8 @@ def arm_row(arm: str, spec: dict, suite_dir: Path, target: float, run_prefix: st
     failures = []
     if summary["status"] in ("missing", "incomplete"):
         failures.append(f"run {summary['status']}")
+    elif run_prefix == "train" and summary["status"] not in ("reached", "not reached"):
+        failures.append(f"run {summary['status']}")
     if checkpoint is None or frozen is None or benchmarks is None:
         failures.append("evaluation missing")
     else:

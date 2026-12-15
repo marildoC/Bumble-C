@@ -17,7 +17,7 @@ The original run used [three stages](02-Accelerated-MTP/configs/lineage.json). T
 Use Linux x86-64, Python 3.12 and one visible BF16-capable NVIDIA GPU. The original machine had 24 GB of VRAM. Allow space for the prepared corpus (~6 GB), the Python environment, dataset and compiler caches, and at least 8 GiB free in the run filesystem.
 
 ```bash
-git clone --single-branch --branch codex/accelerated-mtp-72 https://github.com/marildoC/Bumble-C.git
+git clone --single-branch --branch accelerated-mtp-72 https://github.com/marildoC/Bumble-C.git
 cd Bumble-C
 export CUDA_VISIBLE_DEVICES=0
 export SRC=02-Accelerated-MTP/src

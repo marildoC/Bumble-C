@@ -9,6 +9,11 @@ import math
 from pathlib import Path
 import re
 
+if __package__:
+    from .model_release import index_models
+else:
+    from model_release import index_models
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 TASKS = (("hellaswag", "HellaSwag", "acc_norm", 10042),
@@ -82,9 +87,8 @@ def main():
     require(len({r["folder"] for r in runs}) == len(runs) == 13, "experiment count")
     revisions, counts = zip(*(verify_run(row) for row in runs))
     require(all(rev == revisions[0] for rev in revisions), "benchmark revisions")
-    models = read(HERE / "models.json")
-    require(len(models) == 3, "release manifests")
-    for spec in models:
+    models = index_models(read(HERE / "models.json"))
+    for spec in models.values():
         folder = ROOT / spec["folder"]
         require(spec == read(folder / "checkpoints/manifest.json"), folder)
         require(spec["sha256"] == read(folder / "results/summary.json")["checkpoint_sha256"], folder)

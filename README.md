@@ -70,6 +70,18 @@ Start with the [baseline](01-Baseline-MiniPLE/), [original MTP](03-Original-MTP/
 - `configs/` records the architecture, schedule, environment and parent checkpoints.
 - `results/` contains validation curves, training windows and benchmark scores.
 
+### Correctness tests
+
+The [test suite](tests/) checks MiniPLE and both MTP implementations against small reference calculations. It also checks the cooldown schedule, checkpoint recovery and model selection. Run it from the repository root with Python 3.12, PyTorch 2.8 and NumPy.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The CPU checks run offline with synthetic inputs. CUDA checks run when supported. See [test setup and coverage](tests/README.md) for details.
+
+### Checkpoints and results
+
 <details>
 <summary><strong>Download a checkpoint and run CPU inference</strong></summary>
 

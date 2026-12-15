@@ -13,8 +13,19 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 REPO = "marildoC/Bumble-C"
-MODELS = dict(zip(("baseline", "accelerated", "original"),
-                  json.loads((HERE / "models.json").read_text()), strict=True))
+MODEL_FOLDERS = {
+    "baseline": "01-Baseline-MiniPLE",
+    "accelerated": "02-Accelerated-MTP",
+    "original": "03-Original-MTP",
+}
+
+
+def index_models(entries):
+    """Resolve CLI names by folder, independent of manifest order."""
+    by_folder = {spec["folder"]: spec for spec in entries}
+    if len(entries) != len(MODEL_FOLDERS) or by_folder.keys() != set(MODEL_FOLDERS.values()):
+        raise ValueError("Expected exactly one release manifest for each model folder")
+    return {key: by_folder[folder] for key, folder in MODEL_FOLDERS.items()}
 
 
 def verify(path, spec):
@@ -81,12 +92,13 @@ def generate(spec, path, prompt, count):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("fetch", "verify", "generate"))
-    parser.add_argument("model", choices=MODELS)
+    parser.add_argument("model", choices=MODEL_FOLDERS)
     parser.add_argument("--checkpoint", type=Path, help="Override the local checkpoint path")
     parser.add_argument("--prompt", default="The history of science")
     parser.add_argument("--tokens", type=int, default=16)
     args = parser.parse_args()
-    spec = MODELS[args.model]
+    entries = json.loads((HERE / "models.json").read_text(encoding="utf-8"))
+    spec = index_models(entries)[args.model]
     target = args.checkpoint or ROOT / spec["folder"] / "checkpoints" / spec["asset"]
     if args.action == "generate":
         generate(spec, target, args.prompt, args.tokens)

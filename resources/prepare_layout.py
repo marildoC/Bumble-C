@@ -31,8 +31,16 @@ def main():
             raise ValueError(f"Corrupt reference file {name}")
     for name in ("manifest.json", "val_l2.bin", "metadata.json", "tokenizer.json"):
         install(ref / name, src / "baselines" / "validation" / name)
-    install(HERE / "distribution.json", src / "distribution.json")
-    install(HERE / "upstream-manifest.json", src / "baselines" / "manifest.json")
+    # A snapshot built on a different upstream release records its own metadata in configs/upstream/.
+    upstream = args.folder / "configs" / "upstream"
+    distribution = upstream / "distribution.json"
+    manifest = upstream / "manifest.json"
+    install(distribution if distribution.is_file() else HERE / "distribution.json", src / "distribution.json")
+    install(manifest if manifest.is_file() else HERE / "upstream-manifest.json",
+            src / "baselines" / "manifest.json")
+    if (upstream / "3b").is_dir():
+        for record in sorted((upstream / "3b").iterdir()):
+            install(record, src / "baselines" / "3b" / record.name)
     if args.receipts:
         if (args.receipts / "run_id").exists():
             parser.error("Choose a new run directory")

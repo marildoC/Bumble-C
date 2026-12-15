@@ -1,146 +1,103 @@
-# Bumble-C · Multi-token training for MiniPLE
+# Accelerated MTP · 72%
 
-Based on the [original MiniPLE challenge](https://github.com/spindro/miniple-challenge) · Track C · Single-GPU training speed
+A single-GPU training branch for the [MiniPLE challenge](https://github.com/spindro/miniple-challenge) by [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://github.com/CiottoloMaggico) and [@AlessioCavedal](https://github.com/AlessioCavedal).
 
-Joint work by [@marildoC](https://github.com/marildoC) --  [@CiottoloMaggico](https://github.com/CiottoloMaggico) -- [@AlessioCavedal](https://github.com/AlessioCavedal).
+![Python 3.12](resources/badges/python.svg) ![PyTorch 2.8.0](resources/badges/pytorch.svg) ![CUDA 12.8](resources/badges/cuda.svg) ![Linux x86_64](resources/badges/linux.svg)
 
-![Python 3.12](resources/badges/python.svg) ![PyTorch 2.8.0](resources/badges/pytorch.svg) ![NVIDIA CUDA 12.8](resources/badges/cuda.svg) ![Linux x86_64](resources/badges/linux.svg)
+The 146.5M-parameter decoder learns up to three future tokens from a shared vocabulary head early in training. Inference uses ordinary next-token prediction. The [standalone driver](mtp72/) runs the [published model](02-Accelerated-MTP/src/model.py), [FP16 decoder](02-Accelerated-MTP/src/range_execution.py) and [NorMuon + AdamW optimizer](02-Accelerated-MTP/src/muon.py) in a single process. Choose the horizon before launch. A fresh run needs no earlier checkpoints or experiment logs.
 
-We studied how quickly a 146.5M-parameter MiniPLE decoder can reach a given validation loss on one **NVIDIA RTX 3090 (24 GB)**. Our approach uses **temporary multi-token prediction (MTP)** during training. At inference, the baseline and both MTP models use the same dense decoder and one next-token head.
+| Historical run on one RTX 3090 | Updates | Predicted tokens | Validation CE | Elapsed |
+|---|---:|---:|---:|---:|
+| [Accelerated MTP · 72%](02-Accelerated-MTP/) | 12,250 | 2,007,040,000 | **3.016630** | 5h 44m 26s |
 
-Our best run under eight hours reached **3.016630 validation cross-entropy (CE) in 5 h 44 min**. Our reproduction of the baseline reached **3.009509 in 11 h 29 min**. The accelerated run used half the elapsed time and 33.1% fewer training tokens, with a final gap of 0.007121 CE.
+The original run used [three stages](02-Accelerated-MTP/configs/lineage.json). The driver fixes the [recorded endpoint](02-Accelerated-MTP/configs/cooldown.json) by default and removes the historical time limit. Its GPU performance has yet to be measured. The [Track C target](https://github.com/spindro/miniple-challenge/blob/main/docs/TRACKS.md#c-reach-the-same-loss-sooner-on-one-rtx-3090) of CE ≤ 3.0082439556717873 remains **unreached**.
 
-[Model checkpoints](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) · [Experiment index](05-All-Experiments/) · [Results CSV](05-All-Experiments/results.csv) · [Reproduction guide](resources/)
+## Set up
 
-## From MiniPLE to accelerated MTP
-
-### 1. MiniPLE baseline
-
-[Our baseline](01-Baseline-MiniPLE/) starts from random initialization. It processes 2,048-token sequences through 18 Transformer blocks with a hidden width of 640. Six blocks attend to the full causal context and twelve use a 256-token window. A gated **per-layer embedding** gives each block a fresh representation of the input token. The decoder shares its input embedding matrix with the output projection.
-
-The [upstream reference](https://github.com/spindro/miniple-challenge/tree/v1.0.2) reported **3.008161 CE**. We reconstructed the training corpus and ran the unchanged model for 18,310 updates on 2,999,910,400 tokens. It reached **3.009509 CE**. We use this run as the baseline because all twelve variants trained on the same reconstructed corpus.
-
-### 2. SLM Slop ........
-
-### 3. Original MTP · one distribution, three targets
-
-[Original MTP](03-Original-MTP/) changes the training target. For a prefix ending at position $t$, we score the next three tokens under one distribution $p_t$. The next token starts with four times the weight of the third. When all three labels are available, the initial loss at that position is
-
-$$
-\mathcal{L}_t = -\frac{4\log p_t(x_{t+1}) + 2\log p_t(x_{t+2}) + \log p_t(x_{t+3})}{7}.
-$$
-
-Because the three terms share a softmax denominator, the [implementation](03-Original-MTP/src/future_supervision.py) needs only one vocabulary projection. It adjusts the next-token loss using the output rows for the target tokens. At sequence and document boundaries it masks unavailable labels and renormalizes the remaining weights.
-
-The third-token weight falls linearly to zero at update 1,500. The second-token weight then falls to zero at update 3,000. The remaining 6,250 updates train exclusively on the next token.
-
-![Original MTP initially trails the matched control. At update 3,000 the gap turns negative and stays negative through update 9,250.](resources/paired-ce.png)
-
-*Each point compares the two runs at the same update. Negative values favor MTP. Both panels include update 3,000, with an expanded vertical scale on the right.*
-
-At update 750, MTP’s next-token CE was 0.340 higher than that of the [matched single-token control](05-All-Experiments/08-Matched-Dense-Control-CE3.093945-5h58m/). From update 3,000 onward, MTP led at all **26 scheduled validations**. Both runs saw 1,515,520,000 tokens and used the same cooldown. Original MTP finished at **3.084107**, versus **3.093945** for the control.
-
-### 4. Accelerated MTP · precision and learning rate
-
-[Accelerated MTP](02-Accelerated-MTP/) keeps the early training objective and changes how much work fits into the time budget. The compiled decoder runs large matrix products in FP16, [scales the squared-ReLU computation](02-Accelerated-MTP/src/range_mlp.py) to control activation range, and retains BF16 for the per-layer embeddings and vocabulary projection. Master parameters stay in FP32.
-
-Between updates 3,001 and 6,000, median throughput rose from **78,263 tokens/s** for original MTP to **105,264 tokens/s** for accelerated MTP. We compared 300 steady training windows per run. Both models used 10,240 vocabulary candidates in those windows. Over the full run, accelerated MTP completed 3,000 more updates than original MTP and finished about two minutes earlier.
-
-The [first accelerated run](05-All-Experiments/03-Accelerated-MTP-12k-CE3.045745-5h32m/) reached **3.045745 CE** in 12,000 updates. For the final run we doubled the peak rates, warmed up over 62 updates and used the following [schedule](02-Accelerated-MTP/src/cooldown.py).
-
-| Updates | NorMuon | AdamW | Training objective |
-|---|---:|---:|---|
-| 1–6,000 | Peak 0.001600 | Peak 0.001200 | 10,240 candidates, with temporary MTP through update 3,000 |
-| 6,001–9,500 | 0.001152 | 0.000864 | Sampled next-token loss, optimizer state retained |
-| 9,501–12,250 | Decay to zero | Decay to zero | Full next-token loss over all 32,768 tokens |
-
-At update 6,001, both rates dropped to **72% of their doubled peaks**, or 1.44 times the original rates. At update 9,250, the [recorded time budget](02-Accelerated-MTP/configs/cooldown.json) allowed 250 additional sampled updates before the 2,750-update cooldown. During cooldown, the rates fall in proportion to $1-\sqrt{u}$, where $u$ is the fraction of cooldown completed. The revised run lowered CE by 0.029115. The learning rates and the number of updates both changed.
-
-![Recorded validation loss and training throughput against elapsed time for the reproduced baseline, original MTP and accelerated MTP.](resources/learning.png)
-
-*The top panel focuses on late-stage validation. The bottom panel shows individual training windows without smoothing. Nine windows below 60,000 tokens/s fall outside the plotted range. All three clocks include startup, validation, checkpoint writes and any shared training before a branch.*
-
-At update **10,500** (4:50:04), the [accelerated run](02-Accelerated-MTP/results/validation.csv) scored **3.070966 CE**. This was its first scheduled validation below the original MTP endpoint of 3.084107, **56 minutes 43 seconds earlier** than the [original run](03-Original-MTP/results/validation.csv) reached that score.
-
-## Working with the repository
-
-Start with the [baseline](01-Baseline-MiniPLE/), [original MTP](03-Original-MTP/) or [accelerated MTP](02-Accelerated-MTP/) folder. The [SLM Slop folder](04-SLM-Slop/) is reserved for the next model. The [experiment index](05-All-Experiments/) covers the 13 recorded runs. Each completed implementation follows the same layout.
-
-- `src/` contains the decoder, trainer, optimizer and evaluation scripts.
-- `configs/` records the architecture, schedule, environment and parent checkpoints.
-- `results/` contains validation curves, training windows and benchmark scores.
-
-### Correctness tests
-
-The [test suite](tests/) checks MiniPLE and both MTP implementations against small reference calculations. It also checks the cooldown schedule, checkpoint recovery and model selection. Run it from the repository root with Python 3.12, PyTorch 2.8 and NumPy.
+Use Linux x86-64, Python 3.12 and one visible BF16-capable NVIDIA GPU. The original machine had 24 GB of VRAM. Allow space for the prepared corpus (~6 GB), the Python environment, dataset and compiler caches, and at least 8 GiB free in the run filesystem.
 
 ```bash
+git clone --single-branch --branch codex/accelerated-mtp-72 https://github.com/marildoC/Bumble-C.git
+cd Bumble-C
+export CUDA_VISIBLE_DEVICES=0
+export SRC=02-Accelerated-MTP/src
+PIP_CONSTRAINT="$PWD/mtp72/constraints.txt" bash "$SRC/scripts/install.sh"
+source "$SRC/.venv/bin/activate"
 python -m unittest discover -s tests -v
 ```
 
-The CPU checks run offline with synthetic inputs. CUDA checks run when supported. See [test setup and coverage](tests/README.md) for details.
+All commands below run from the repository root in that shell. For CPU-only testing, see the [test guide](tests/).
 
-### Checkpoints and results
-
-<details>
-<summary><strong>Download a checkpoint and run CPU inference</strong></summary>
-
-The [model release](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) contains three full training states, about 1.4 GB each. Choose `baseline`, `original` or `accelerated`. The following example uses Python 3.12 on Linux and a GitHub CLI session with read access.
+## Choose a schedule
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-python -m pip install numpy tokenizers==0.23.3 huggingface_hub
+python -m mtp72 plan
+python -m mtp72 plan --updates 16000 --cooldown 2750
+```
+
+| Default updates | Learning rates | Objective |
+|---|---|---|
+| 1–6,000 | Warm up for 62 updates to 0.0016 NorMuon and 0.0012 AdamW | Sampled vocabulary. Auxiliary weights fade to zero by update 3,000. |
+| 6,001–9,500 | 72% of peak, with optimizer moments retained | Sampled next-token prediction |
+| 9,501–12,250 | Both rates decay to zero over 2,750 updates | Full 32,768-token vocabulary |
+
+The **16,000-update example** processes 2,621,440,000 tokens. The requested candidate count rises from 10,240 to 14,336 at update 10,438. Full-vocabulary cooldown begins at 13,251. This is an unmeasured example. The [data mixture](resources/corpus.json) changes at updates 9,156 and 12,818 independently of cooldown. Each update uses 4 × 20 × 2,048 tokens. The maximum is 18,310 updates.
+
+## Prepare and check the data
+
+Run once in a fresh data directory. Preparation streams the pinned training datasets and can take several hours. The tokenizer and validation reference are included. Skip preparation if you already have the complete, frozen corpus.
+
+```bash
+python "$SRC/prepare_data.py" --out-dir data/ultrafineweb_3b \
+  --tokenizer-json resources/validation/tokenizer.json \
+  --validation-reference resources/validation/val_l2.bin
+python "$SRC/scripts/track_c_launch.py" freeze data/ultrafineweb_3b
+```
+
+```bash
+python -m mtp72 check --cuda --updates 16000 --cooldown 2750
+```
+
+The check verifies the [corpus hashes](resources/track_c_manifest.json), GPU dependencies and model construction. Omit `--cuda` for CPU inspection. Use `--data PATH` for another corpus location. Neither `check` nor `plan` performs a training update.
+
+## Train from scratch
+
+This command **starts training**. Use a new output directory. Omit the schedule flags to use 12,250 updates. The default seed is 1337.
+
+```bash
+python -m mtp72 train --updates 16000 --cooldown 2750 --out runs/mtp-16000
+```
+
+The driver logs progress to stdout and `segments/<id>/metrics.jsonl`. It evaluates ordinary next-token CE on 128 frozen sequences every 250 updates and at the endpoint. The first qualifying validation, best result, last pre-cooldown state, latest save and final state are indexed in `checkpoints.json`. Roles can share a file. The driver stops on numerical health failures.
+
+## Recover or continue
+
+**Interrupted run.** Keep the entire output directory. Recovery uses its saved schedule, source hashes and data identity. Replayed work counts against the token cap. An interrupted update is charged conservatively, and uncertain replay precludes a new target claim.
+
+```bash
+python -m mtp72 resume --out runs/mtp-16000
+```
+
+**Historical continuation.** With a separately supplied original checkpoint from update 4,250, 6,000 or 9,250, use `--parent PATH` on both `check` and `train`. The [accepted hashes](mtp72/recipe.py) identify these files. The driver restores the optimizer, scaler, random states and data positions. The requested update count includes the inherited steps. These intermediate checkpoints are outside the GitHub release. The released 12,250 checkpoint finished at zero learning rate.
+
+## Evaluate a saved checkpoint
+
+```bash
+CKPT=$(python -m mtp72 checkpoint --out runs/mtp-16000 --role best) &&
+python "$SRC/scripts/evaluate_loss.py" --checkpoint "$CKPT" \
+  --data-dir resources/validation --device cuda --dtype bf16 --batch-size 20 \
+  --out runs/mtp-16000/validation-best.json
+```
+
+Use `--role target` to confirm a qualifying checkpoint. A separate evaluation cannot establish a new crossing. Segment times include setup and compilation. Use the checkpoint event for elapsed time through saving. A continuation's segment time excludes its parent.
+
+## Use the published model
+
+For the existing 12,250-update checkpoint, sign in to GitHub CLI with repository access or use the [release](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0). Only load trusted training states.
+
+```bash
 python resources/model_release.py fetch accelerated
 python resources/model_release.py generate accelerated --prompt "The history of science" --tokens 16
 ```
 
-The helper checks the file size and SHA-256 digest before loading. See the [reproduction guide](resources/) for manual downloads and CUDA evaluation.
-
-</details>
-
-<details>
-<summary><strong>Verify the results, rebuild the figures or inspect a training recipe</strong></summary>
-
-From the repository root, run the offline integrity check with Python 3.12. Rebuilding the two figures also requires Matplotlib.
-
-```bash
-python resources/verify.py
-python -m pip install matplotlib
-python resources/figures.py --overview-only
-```
-
-[Training setup](resources/README.md#preparing-a-new-baseline) · [Dataset revisions](resources/corpus.json) · [Branch dependencies](resources/README.md#branches-and-training-constraints) · [Source credits](NOTICE.md)
-
-The released weights cover the three principal endpoints. Exact continuation of a historical branch also requires its intermediate parent state. The [accelerated model’s lineage](02-Accelerated-MTP/configs/lineage.json) records the handoffs at updates 4,250 and 6,000.
-
-</details>
-
-## Experiments and results
-
-Across twelve variants, the models with the lowest CE under eight hours kept the full-width decoder. Three comparisons help explain where the training budget went.
-
-- **Narrower middle blocks.** The [384-channel decoder](05-All-Experiments/07-Width384-Ngram-CE3.090507-7h01m/) processed the full token budget in 7:01:42. Original MTP achieved lower CE with roughly half as many tokens. Exchanging information with the bypassed channels recovered 0.001562 CE, but all four benchmark scores fell.
-- **Sharing computation across tokens.** [Stride-four training](05-All-Experiments/11-Middle-Stride4-CE3.149637-7h28m/) reduced elapsed time by 34.9% at equal exposure. Restoring dense computation for the final phase left a 0.140128 CE gap to the baseline.
-- **Earlier full-vocabulary scoring.** Moving exact scoring 3,000 updates earlier cost an extra 11 minutes 31 seconds at the same 8,750-update horizon. CE increased by only 0.000101.
-
-Accelerated MTP scored slightly higher than the local baseline on HellaSwag and PIQA, and lower on both ARC tasks. We report one run per configuration. The baseline used a 300 W power limit and both principal MTP runs used 310 W. The fixed validation window has 3.43% known exact overlap with training data. No run reached the 3.0000 CE goal. See [measurement limits](resources/README.md#measurement-limits) for context.
-
-**Metrics.** We measure next-token CE on 262,144 fixed targets using the full vocabulary. Lower CE is better. Times are hours, minutes and seconds. Higher scores are better on the four zero-shot tasks, reported as percentages across 15,428 questions. HellaSwag and ARC-Challenge use length-normalized accuracy. PIQA and ARC-Easy use raw accuracy. Bold marks the best value in each score column. † marks early stops. The two width-384 runs include one failed batch in processed tokens.
-
-| Model | CE ↓ | Time | Updates | Tokens | HellaSwag | PIQA | ARC-E | ARC-C |
-|:--|--:|--:|--:|--:|--:|--:|--:|--:|
-| [MiniPLE baseline](01-Baseline-MiniPLE/) | **3.009509** | 11:29:14 | 18,310 | 2,999,910,400 | 32.50 | 64.20 | **53.83** | 26.45 |
-| [Accelerated MTP · 72%](02-Accelerated-MTP/) | 3.016630 | 5:44:26 | 12,250 | 2,007,040,000 | **32.58** | **64.47** | 52.95 | 25.51 |
-| [Accelerated MTP · 12k](05-All-Experiments/03-Accelerated-MTP-12k-CE3.045745-5h32m/) | 3.045745 | 5:32:10 | 12,000 | 1,966,080,000 | 31.80 | 64.25 | 52.10 | 24.40 |
-| [Complementary MTP](05-All-Experiments/04-Complementary-MTP-CE3.083027-5h54m/) | 3.083027 | 5:54:38 | 9,250 | 1,515,520,000 | 31.31 | 62.40 | 51.52 | **26.54** |
-| [Original MTP](03-Original-MTP/) | 3.084107 | 5:46:48 | 9,250 | 1,515,520,000 | 31.41 | 63.22 | 52.44 | 25.34 |
-| [Width 384 · exchange](05-All-Experiments/06-Width384-Context-Exchange-CE3.088946-7h13m/) | 3.088946 | 7:13:18 | 18,309 | 2,999,910,400 | 31.40 | 63.49 | 52.15 | 25.09 |
-| [Width 384 · n-grams](05-All-Experiments/07-Width384-Ngram-CE3.090507-7h01m/) | 3.090507 | 7:01:42 | 18,309 | 2,999,910,400 | 31.53 | 63.66 | 52.44 | 25.85 |
-| [Matched control](05-All-Experiments/08-Matched-Dense-Control-CE3.093945-5h58m/) | 3.093945 | 5:58:26 | 9,250 | 1,515,520,000 | 31.27 | 63.28 | 51.35 | 24.49 |
-| [Short dense](05-All-Experiments/09-Short-Dense-CE3.101557-5h38m/) | 3.101557 | 5:38:31 | 8,750 | 1,433,600,000 | 30.75 | 63.11 | 50.88 | 25.26 |
-| [Early full vocabulary](05-All-Experiments/10-Early-Full-Vocabulary-CE3.101658-5h50m/) | 3.101658 | 5:50:02 | 8,750 | 1,433,600,000 | 30.67 | 63.17 | 50.80 | 25.09 |
-| [Middle stride 4](05-All-Experiments/11-Middle-Stride4-CE3.149637-7h28m/) | 3.149637 | 7:28:49 | 18,310 | 2,999,910,400 | 30.38 | 61.86 | 50.67 | 24.23 |
-| [Multirate copy](05-All-Experiments/12-Multirate-Copy-CE3.223471-4h47m/) † | 3.223471 | 4:47:33 | 14,000 | 2,293,760,000 | 30.70 | 61.75 | 47.52 | 24.15 |
-| [Conditional values](05-All-Experiments/13-Conditional-Values-CE3.306966-4h07m/) † | 3.306966 | 4:07:00 | 6,500 | 1,064,960,000 | 30.20 | 62.19 | 48.44 | 26.11 |
+[Archived results](02-Accelerated-MTP/results/) · [Environment](02-Accelerated-MTP/configs/execution.json) · [Experiment index](05-All-Experiments/) · [Original repository](https://github.com/marildoC/Bumble-C/tree/main) · [Credits](NOTICE.md)

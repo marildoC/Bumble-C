@@ -29,7 +29,7 @@ Use the [Releases page](https://github.com/marildoC/Bumble-C/releases/tag/models
 | `accelerated` | [Accelerated MTP](../02-Accelerated-MTP/checkpoints/) | `accelerated-mtp-12250.pt` |
 | `original` | [Original MTP](../03-Original-MTP/checkpoints/) | `original-mtp-9250.pt` |
 
-The [CPU instructions](../README.md#run-a-checkpoint-on-cpu) use FP32, PyTorch scaled dot-product attention and greedy decoding. They verify the full file before loading and require a matching state dictionary. Use `--checkpoint PATH` to read a manually stored file. The native `src/scripts/generate.py` uses a different, accelerated CUDA path. Only deserialize trusted training states. The CPU path is intended for short prompts.
+The [checkpoint instructions](../README.md#use-the-published-model) use FP32, PyTorch scaled dot-product attention and greedy decoding. They verify the full file before loading and require a matching state dictionary. Use `--checkpoint PATH` to read a manually stored file. The native `src/scripts/generate.py` uses a different, accelerated CUDA path. Only deserialize trusted training states. The CPU path is intended for short prompts.
 
 ## CUDA environment and scoring
 

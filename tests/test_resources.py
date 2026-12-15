@@ -19,7 +19,7 @@ class ResourceTests(unittest.TestCase):
 
     def test_release_keys_match_published_checkpoints(self):
         expected = {"baseline": "01-Baseline-MiniPLE", "accelerated": "02-Accelerated-MTP",
-                    "original": "03-Original-MTP"}
+                    "original": "03-Original-MTP", "fast16": "04-Fast16"}
         models = model_release.index_models(self.entries)
         self.assertEqual(models.keys(), expected.keys())
         for key, folder in expected.items():
@@ -33,12 +33,12 @@ class ResourceTests(unittest.TestCase):
         script = resources / "model_release.py"
         shutil.copyfile(model_release.__file__, script)
         entries = sorted(self.entries, key=lambda spec: spec["folder"])
-        baseline, accelerated, original = entries
+        baseline, accelerated, original, fast16 = entries
         checkpoint = self.root / "02-Accelerated-MTP" / "checkpoints" / accelerated["asset"]
         checkpoint.parent.mkdir(parents=True)
         checkpoint.write_bytes(b"a")
         accelerated.update(size=1, sha256=hashlib.sha256(b"a").hexdigest())
-        (resources / "models.json").write_text(json.dumps([baseline, original, accelerated]))
+        (resources / "models.json").write_text(json.dumps([fast16, baseline, original, accelerated]))
         result = subprocess.run(
             [sys.executable, str(script), "verify", "accelerated"], capture_output=True, text=True
         )
@@ -46,8 +46,8 @@ class ResourceTests(unittest.TestCase):
         self.assertIn(checkpoint.name, result.stdout)
 
     def test_missing_duplicate_and_unknown_folders_are_rejected(self):
-        a, b, c = self.entries
-        for entries in ([a, b], [a, b, b], [a, b, c, c], [a, b, dict(c, folder="unknown")]):
+        a, b, c, d = self.entries
+        for entries in ([a, b, c], [a, b, c, c], [a, b, c, d, d], [a, b, c, dict(d, folder="unknown")]):
             with self.subTest(folders=[s["folder"] for s in entries]), self.assertRaises(ValueError):
                 model_release.index_models(entries)
 

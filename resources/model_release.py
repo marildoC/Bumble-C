@@ -17,6 +17,7 @@ MODEL_FOLDERS = {
     "baseline": "01-Baseline-MiniPLE",
     "accelerated": "02-Accelerated-MTP",
     "original": "03-Original-MTP",
+    "fast16": "04-Fast16",
 }
 
 

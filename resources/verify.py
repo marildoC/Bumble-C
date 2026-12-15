@@ -40,7 +40,7 @@ def verify_run(row):
     folder = ROOT / row["folder"]
     results = folder / "results"
     summary = read(results / "summary.json")
-    require(all(str(summary[k]) == v for k, v in row.items()), folder)
+    require(all(("" if summary[k] is None else str(summary[k])) == v for k, v in row.items()), folder)
     with (results / "validation.csv").open(encoding="utf-8") as f:
         curve = list(csv.DictReader(f))
     for a, b in zip(curve, curve[1:]):
@@ -58,6 +58,10 @@ def verify_run(row):
         require((folder / stage["source"] / "train.py").exists(), folder)
     require(start == summary["updates"], folder)
     require(abs(sum(s["seconds"] for s in stages) - summary["seconds"]) < .005, folder)
+    if all(summary[column] is None for _, column, _, _ in TASKS):
+        # Not yet scored. The table must leave every benchmark column empty.
+        require(not (results / "benchmarks.json").exists(), folder)
+        return None, len(curve), 0
     scores = read(results / "benchmarks.json")
     require(scores["zero_shot"] and scores["limit"] is None and scores["truncated_requests"] == 0
             and scores["step"] == summary["updates"]
@@ -66,16 +70,16 @@ def verify_run(row):
         score = scores["results"][task]
         require(score["sample_len"] == n and
                 math.isclose(score[metric + ",none"] * 100, summary[column]), folder)
-    return scores["dataset_revisions"], len(curve)
+    return scores["dataset_revisions"], len(curve), len(TASKS)
 
 
 def main():
     for name, spec in read(HERE / "validation/manifest.json").items():
         require(digest(HERE / "validation" / name) == spec["sha256"], name)
-    manifests = list(ROOT.glob("0[1-3]-*/configs/source.json"))
+    manifests = list(ROOT.glob("0[1-4]-*/configs/source.json"))
     manifests += list((ROOT / "05-All-Experiments").glob("*/configs/source.json"))
     manifests += list((HERE / "prefixes").glob("*/configs/source.json"))
-    require(len(manifests) == 16, "source snapshots")
+    require(len(manifests) == 17, "source snapshots")
     for path in manifests:
         for name, expected in read(path)["published_files"].items():
             file = path.parent.parent / "src" / name
@@ -84,8 +88,9 @@ def main():
                 ast.parse(file.read_text(encoding="utf-8"), str(file))
     with (ROOT / "05-All-Experiments/results.csv").open(encoding="utf-8") as f:
         runs = list(csv.DictReader(f))
-    require(len({r["folder"] for r in runs}) == len(runs) == 13, "experiment count")
-    revisions, counts = zip(*(verify_run(row) for row in runs))
+    require(len({r["folder"] for r in runs}) == len(runs) == 14, "experiment count")
+    revisions, counts, scored = zip(*(verify_run(row) for row in runs))
+    revisions = [rev for rev in revisions if rev is not None]
     require(all(rev == revisions[0] for rev in revisions), "benchmark revisions")
     models = index_models(read(HERE / "models.json"))
     for spec in models.values():
@@ -99,7 +104,8 @@ def main():
             if not ref.startswith(("https://", "#")):
                 require((doc.parent / ref.split("#")[0]).exists(), f"{doc} → {ref}")
     print(f"Verified {len(manifests)} source snapshots, {len(runs)} runs, "
-          f"{sum(counts)} validation points, 52 scores, 3 manifests and documentation links.")
+          f"{sum(counts)} validation points, {sum(scored)} scores, {len(models)} manifests "
+          "and documentation links.")
 
 
 if __name__ == "__main__":

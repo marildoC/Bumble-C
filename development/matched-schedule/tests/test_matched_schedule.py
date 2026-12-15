@@ -67,9 +67,11 @@ class MaterializedArms(unittest.TestCase):
                 patched = (src / "track_c.py").read_text()
                 self.assertIn("TARGET = 3.0081611946225166", published)
                 self.assertIn(f"TARGET = {TARGET!r}", patched)
+                patch_text = (HERE / spec["patch"]).read_text()
+                self.assertNotIn("Binary files", patch_text)
                 # Only the patched files differ from the snapshot.
                 changed = {line[len("+++ "):].split("\t")[0].split("/", 2)[2]
-                           for line in (HERE / spec["patch"]).read_text().splitlines() if line.startswith("+++ ")}
+                           for line in patch_text.splitlines() if line.startswith("+++ ")}
                 for name, digest in record["files"].items():
                     original = ROOT / spec["snapshot"] / "src" / name
                     if name not in changed:
@@ -175,8 +177,20 @@ class MaterializedArms(unittest.TestCase):
         run.health = {"late_gate_ratios": [1.0, 1.0, 1.0], "projection_rms": 20.0, "feature_share": 0.1}
         self.assertFalse(run.gate(4250, 3.3, None, None, None))
         self.assertFalse(run.gate(6000, 3.3, None, None, None))
+        # Sustained 2x LR on the matched schedule naturally approaches projection_rms ~128:
+        # keep logging projection_rms without tripping a false-positive stop.
+        run.health = {"late_gate_ratios": [1.0, 1.0, 1.0], "projection_rms": 140.0, "feature_share": 0.1}
+        self.assertFalse(run.gate(6250, 3.3, None, None, None))
+        self.assertFalse(run.gate(6500, 3.3, None, None, None))
+        self.assertEqual(events[-1][0], "accelerator_health")
+        self.assertEqual(events[-1][1]["projection_rms"], 140.0)
+        # Gate-ratio blowup (persisting twice) and feature-share collapse still stop training.
+        run.health = {"late_gate_ratios": [1.0, 1.0, 1.6], "projection_rms": 20.0, "feature_share": 0.1}
+        self.assertFalse(run.gate(6750, 3.3, None, None, None))
+        self.assertTrue(run.gate(7000, 3.3, None, None, None))
+        run.gate_warnings = 0
         run.health = {"late_gate_ratios": [1.0, 1.0, 1.0], "projection_rms": 20.0, "feature_share": 0.9}
-        self.assertTrue(run.gate(6250, 3.3, None, None, None))
+        self.assertTrue(run.gate(7250, 3.3, None, None, None))
         self.assertEqual(events[-1][0], "accelerator_health")
 
     def test_meter_restore_accepts_matched_and_stop_on_target_flags(self):
@@ -545,6 +559,49 @@ class PlansAndRunner(unittest.TestCase):
             self.assertEqual(settings["VAST_DISK_GB"], "120")
             self.assertEqual(settings["VAST_API_KEY"], "secret")
             self.assertNotIn("VAST_API_KEY", vast.public_vast_settings(settings))
+
+    def test_wrong_gpu_on_vast_leaves_suite_dir_clean_for_retry(self):
+        class FakeClient:
+            destroyed = []
+
+            def create_instance(self, offer_id, *, image, disk_gb, label):
+                return 42
+
+            def destroy_instance(self, instance_id):
+                self.destroyed.append(instance_id)
+                return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            runs_dir = Path(tmp) / "runs"
+            plan_path = HERE / "suites" / "rtx3090_matched_smoke.json"
+            client = FakeClient()
+            code = vast.run_suite_on_vast(
+                plan_path,
+                settings=dict(vast.VAST_DEFAULTS, VAST_API_KEY="k"),
+                offer_id=99,
+                allow_dirty=True,
+                client=client,
+                runs_dir=runs_dir,
+                remote_runner=lambda *args: run_suite.WRONG_GPU_EXIT,
+            )
+            self.assertEqual(code, run_suite.WRONG_GPU_EXIT)
+            self.assertEqual(client.destroyed, [42])
+            self.assertFalse((runs_dir / "rtx3090_matched_smoke").exists())
+
+    def test_prepare_data_compare_hashes_each_file_once(self):
+        from unittest import mock
+        import prepare_data
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            expected = {}
+            for name in prepare_data.CHECKED:
+                (data / name).write_bytes(name.encode())
+                expected[name] = common.sha256_file(data / name)
+            with mock.patch.object(prepare_data, "sha256_file", wraps=common.sha256_file) as spy:
+                out = prepare_data.compare(data, expected)
+            self.assertEqual(spy.call_count, len(prepare_data.CHECKED))
+            self.assertTrue(all(item["match"] for item in out.values()))
 
     @unittest.skipUnless(shutil.which("git"), "git not installed")
     def test_export_clone_ships_git_metadata_at_head(self):

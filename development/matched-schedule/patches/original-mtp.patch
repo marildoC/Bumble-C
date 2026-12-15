@@ -1,6 +1,6 @@
 diff -ruN orig/original-mtp/future_run.py work/original-mtp/future_run.py
---- orig/original-mtp/future_run.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/original-mtp/future_run.py	2026-12-15 12:04:19.778988830 +0100
+--- orig/original-mtp/future_run.py	2026-12-15 08:43:11.244624570 +0100
++++ work/original-mtp/future_run.py	2026-12-15 12:44:03.799144897 +0100
 @@ -49,6 +49,20 @@
  class FutureRun:
      def __init__(self, args, meter, data, meta):
@@ -31,17 +31,9 @@ diff -ruN orig/original-mtp/future_run.py work/original-mtp/future_run.py
              return False
          if done == 5750:
              self.prior5750 = val_loss
-Binary files orig/original-mtp/__pycache__/attention_sinks.cpython-312.pyc and work/original-mtp/__pycache__/attention_sinks.cpython-312.pyc differ
-Binary files orig/original-mtp/__pycache__/data_progress.cpython-312.pyc and work/original-mtp/__pycache__/data_progress.cpython-312.pyc differ
-Binary files orig/original-mtp/__pycache__/model.cpython-312.pyc and work/original-mtp/__pycache__/model.cpython-312.pyc differ
-Binary files orig/original-mtp/__pycache__/muon.cpython-312.pyc and work/original-mtp/__pycache__/muon.cpython-312.pyc differ
-Binary files orig/original-mtp/__pycache__/sampled_softmax.cpython-312.pyc and work/original-mtp/__pycache__/sampled_softmax.cpython-312.pyc differ
-Binary files orig/original-mtp/__pycache__/track_c.cpython-312.pyc and work/original-mtp/__pycache__/track_c.cpython-312.pyc differ
-Binary files orig/original-mtp/__pycache__/train.cpython-312.pyc and work/original-mtp/__pycache__/train.cpython-312.pyc differ
-Binary files orig/original-mtp/__pycache__/validation_reference.cpython-312.pyc and work/original-mtp/__pycache__/validation_reference.cpython-312.pyc differ
 diff -ruN orig/original-mtp/scripts/track_c_launch.py work/original-mtp/scripts/track_c_launch.py
---- orig/original-mtp/scripts/track_c_launch.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/original-mtp/scripts/track_c_launch.py	2026-12-15 12:14:16.702846720 +0100
+--- orig/original-mtp/scripts/track_c_launch.py	2026-12-15 08:43:11.245624570 +0100
++++ work/original-mtp/scripts/track_c_launch.py	2026-12-15 12:44:03.801144883 +0100
 @@ -116,7 +116,8 @@
          env["MINIPLE_LAUNCH_NS"] = str(start)
          rc = 1
@@ -53,8 +45,8 @@ diff -ruN orig/original-mtp/scripts/track_c_launch.py work/original-mtp/scripts/
                  mode = command[command.index("--future-supervision")+1]
                  prior = SHORT_PREFIX_SECONDS if mode == "control" else 0.0
 diff -ruN orig/original-mtp/track_c.py work/original-mtp/track_c.py
---- orig/original-mtp/track_c.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/original-mtp/track_c.py	2026-12-15 12:04:19.778988830 +0100
+--- orig/original-mtp/track_c.py	2026-12-15 08:43:11.245624570 +0100
++++ work/original-mtp/track_c.py	2026-12-15 12:44:03.801144883 +0100
 @@ -5,7 +5,8 @@
  from pathlib import Path
  import tempfile
@@ -66,8 +58,8 @@ diff -ruN orig/original-mtp/track_c.py work/original-mtp/track_c.py
  CAP = 2_999_910_400
  EVAL_BATCH = 20
 diff -ruN orig/original-mtp/train.py work/original-mtp/train.py
---- orig/original-mtp/train.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/original-mtp/train.py	2026-12-15 12:04:19.780988838 +0100
+--- orig/original-mtp/train.py	2026-12-15 08:43:11.246624570 +0100
++++ work/original-mtp/train.py	2026-12-15 12:44:03.882144304 +0100
 @@ -233,6 +233,11 @@
      p.add_argument("--dense-endpoint", type=int, choices=(8750, 9250),
                     help="Preflight-locked endpoint for the future-supervision comparison")
@@ -145,12 +137,15 @@ diff -ruN orig/original-mtp/train.py work/original-mtp/train.py
          )
          lr = args.lr * lr_factor
          for group in optimizer.param_groups:
-@@ -1104,8 +1121,10 @@
+@@ -1102,10 +1119,14 @@
+         if (args.short_dense or future) and evaluate_now:
+             if future and future.gate(done, val_loss, raw_model, device, dtype):
                  finish_reason = "learning_futility"
++            elif target_now and args.stop_on_target:
++                finish_reason = "target"
              elif goal_now:
                  finish_reason = "research_goal"
--            elif target_now and not future:
-+            elif target_now and (not future or args.stop_on_target):
+             elif target_now and not future:
                  finish_reason = "target"
 +            elif done < stop_step and args.matched_schedule:
 +                pass  # No clock budget on the reference schedule.

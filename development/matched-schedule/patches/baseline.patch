@@ -1,14 +1,6 @@
-Binary files orig/baseline/__pycache__/attention_sinks.cpython-312.pyc and work/baseline/__pycache__/attention_sinks.cpython-312.pyc differ
-Binary files orig/baseline/__pycache__/data_progress.cpython-312.pyc and work/baseline/__pycache__/data_progress.cpython-312.pyc differ
-Binary files orig/baseline/__pycache__/model.cpython-312.pyc and work/baseline/__pycache__/model.cpython-312.pyc differ
-Binary files orig/baseline/__pycache__/muon.cpython-312.pyc and work/baseline/__pycache__/muon.cpython-312.pyc differ
-Binary files orig/baseline/__pycache__/sampled_softmax.cpython-312.pyc and work/baseline/__pycache__/sampled_softmax.cpython-312.pyc differ
-Binary files orig/baseline/__pycache__/track_c.cpython-312.pyc and work/baseline/__pycache__/track_c.cpython-312.pyc differ
-Binary files orig/baseline/__pycache__/train.cpython-312.pyc and work/baseline/__pycache__/train.cpython-312.pyc differ
-Binary files orig/baseline/__pycache__/validation_reference.cpython-312.pyc and work/baseline/__pycache__/validation_reference.cpython-312.pyc differ
 diff -ruN orig/baseline/track_c.py work/baseline/track_c.py
---- orig/baseline/track_c.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/baseline/track_c.py	2026-12-15 12:03:43.417834494 +0100
+--- orig/baseline/track_c.py	2026-12-15 08:43:11.219624569 +0100
++++ work/baseline/track_c.py	2026-12-15 12:44:03.743145297 +0100
 @@ -5,7 +5,8 @@
  from pathlib import Path
  import tempfile
@@ -20,8 +12,8 @@ diff -ruN orig/baseline/track_c.py work/baseline/track_c.py
  CAP = 2_999_910_400
  EVAL_BATCH = 20
 diff -ruN orig/baseline/train.py work/baseline/train.py
---- orig/baseline/train.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/baseline/train.py	2026-12-15 12:03:43.417834494 +0100
+--- orig/baseline/train.py	2026-12-15 08:43:11.220624569 +0100
++++ work/baseline/train.py	2026-12-15 12:44:03.743145297 +0100
 @@ -227,6 +227,8 @@
      restore.add_argument("--branch-from", type=Path)
      p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")

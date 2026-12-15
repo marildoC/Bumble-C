@@ -412,21 +412,25 @@ def run_suite_on_vast(plan_path: Path, *, settings: Mapping[str, str], offer_id:
                                check=True)
                 exit_code = poll_remote_suite(host, port, key,
                                               timeout_s=(int(plan.get("timeout_minutes", 360)) + 45) * 60)
-                for attempt in range(3):
-                    try:
-                        download_suite_outputs(host, port, key, suite, runs_dir,
-                                               skip_checkpoints=skip_checkpoints)
-                        break
-                    except (subprocess.CalledProcessError, RuntimeError) as exc:
-                        if attempt == 2:
-                            print(f"WARNING: failed to download outputs ({exc})", flush=True)
-                        else:
-                            time.sleep(10)
-                log = subprocess.run([*_ssh_base(host, port, key), "cat ~/bumble_suite.log 2>/dev/null || true"],
-                                     capture_output=True, text=True, check=False)
-                if log.returncode == 0 and log.stdout:
-                    (runs_dir / suite).mkdir(parents=True, exist_ok=True)
-                    (runs_dir / suite / "remote_suite.log").write_text(log.stdout)
+                if exit_code != run_suite.WRONG_GPU_EXIT:
+                    for attempt in range(3):
+                        try:
+                            download_suite_outputs(host, port, key, suite, runs_dir,
+                                                   skip_checkpoints=skip_checkpoints)
+                            break
+                        except (subprocess.CalledProcessError, RuntimeError) as exc:
+                            if attempt == 2:
+                                print(f"WARNING: failed to download outputs ({exc})", flush=True)
+                            else:
+                                time.sleep(10)
+                    log = subprocess.run([*_ssh_base(host, port, key), "cat ~/bumble_suite.log 2>/dev/null || true"],
+                                         capture_output=True, text=True, check=False)
+                    if log.returncode == 0 and log.stdout:
+                        (runs_dir / suite).mkdir(parents=True, exist_ok=True)
+                        (runs_dir / suite / "remote_suite.log").write_text(log.stdout)
+            if exit_code == run_suite.WRONG_GPU_EXIT:
+                print(f"wrong GPU on offer {offer_id}; nothing written to {runs_dir / suite}", flush=True)
+                return exit_code
             out = runs_dir / suite
             out.mkdir(parents=True, exist_ok=True)
             (out / "vast_suite.json").write_text(json.dumps({

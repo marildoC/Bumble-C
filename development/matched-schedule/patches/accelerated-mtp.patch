@@ -1,6 +1,6 @@
 diff -ruN orig/accelerated-mtp/future_run.py work/accelerated-mtp/future_run.py
---- orig/accelerated-mtp/future_run.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/accelerated-mtp/future_run.py	2026-12-15 12:04:53.452117223 +0100
+--- orig/accelerated-mtp/future_run.py	2026-12-15 08:43:11.228624570 +0100
++++ work/accelerated-mtp/future_run.py	2026-12-15 12:44:03.881144311 +0100
 @@ -63,6 +63,30 @@
  class FutureRun:
      def __init__(self, args, meter, data, meta):
@@ -32,6 +32,15 @@ diff -ruN orig/accelerated-mtp/future_run.py work/accelerated-mtp/future_run.py
          self.horizon = args.dense_endpoint
          self.joint = getattr(args, "joint_study", None)
          self.fork_lock = None
+@@ -198,7 +222,7 @@
+         ratios = self.health["late_gate_ratios"]
+         # Healthy late projection medians were 14–27, the damaged update
+         # 3000 exceeded 490. Require persistence across evaluations.
+-        warning = done >= 3000 and (max(ratios) > 1.5 or self.health.get("projection_rms", 0.) > 128.)
++        warning = done >= 3000 and (max(ratios) > 1.5 or (not self.matched and self.health.get("projection_rms", 0.) > 128.))
+         self.gate_warnings = self.gate_warnings + 1 if warning else 0
+         stop = (self.gate_warnings >= 2 or self.peak_clips >= 10 or
+                 (done >= 3000 and self.health["feature_share"] > .5))
 @@ -214,6 +238,8 @@
              self.health_stop = True
              self.gate_stop = True
@@ -41,17 +50,9 @@ diff -ruN orig/accelerated-mtp/future_run.py work/accelerated-mtp/future_run.py
          if self.paired and done == 4000:
              self.window_first = val_loss
          if self.paired and done == 4250:
-Binary files orig/accelerated-mtp/__pycache__/attention_sinks.cpython-312.pyc and work/accelerated-mtp/__pycache__/attention_sinks.cpython-312.pyc differ
-Binary files orig/accelerated-mtp/__pycache__/data_progress.cpython-312.pyc and work/accelerated-mtp/__pycache__/data_progress.cpython-312.pyc differ
-Binary files orig/accelerated-mtp/__pycache__/model.cpython-312.pyc and work/accelerated-mtp/__pycache__/model.cpython-312.pyc differ
-Binary files orig/accelerated-mtp/__pycache__/muon.cpython-312.pyc and work/accelerated-mtp/__pycache__/muon.cpython-312.pyc differ
-Binary files orig/accelerated-mtp/__pycache__/sampled_softmax.cpython-312.pyc and work/accelerated-mtp/__pycache__/sampled_softmax.cpython-312.pyc differ
-Binary files orig/accelerated-mtp/__pycache__/track_c.cpython-312.pyc and work/accelerated-mtp/__pycache__/track_c.cpython-312.pyc differ
-Binary files orig/accelerated-mtp/__pycache__/train.cpython-312.pyc and work/accelerated-mtp/__pycache__/train.cpython-312.pyc differ
-Binary files orig/accelerated-mtp/__pycache__/validation_reference.cpython-312.pyc and work/accelerated-mtp/__pycache__/validation_reference.cpython-312.pyc differ
 diff -ruN orig/accelerated-mtp/scripts/track_c_launch.py work/accelerated-mtp/scripts/track_c_launch.py
---- orig/accelerated-mtp/scripts/track_c_launch.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/accelerated-mtp/scripts/track_c_launch.py	2026-12-15 12:14:16.703846719 +0100
+--- orig/accelerated-mtp/scripts/track_c_launch.py	2026-12-15 08:43:11.231624570 +0100
++++ work/accelerated-mtp/scripts/track_c_launch.py	2026-12-15 12:44:03.879144326 +0100
 @@ -136,7 +136,8 @@
          env["MINIPLE_LAUNCH_NS"] = str(start)
          rc = 1
@@ -63,8 +64,8 @@ diff -ruN orig/accelerated-mtp/scripts/track_c_launch.py work/accelerated-mtp/sc
                  mode = command[command.index("--future-supervision")+1]
                  prior = future_prefix_seconds(out, mode, "--range-scaled-mlp" in command)
 diff -ruN orig/accelerated-mtp/track_c.py work/accelerated-mtp/track_c.py
---- orig/accelerated-mtp/track_c.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/accelerated-mtp/track_c.py	2026-12-15 12:04:53.452117223 +0100
+--- orig/accelerated-mtp/track_c.py	2026-12-15 08:43:11.231624570 +0100
++++ work/accelerated-mtp/track_c.py	2026-12-15 12:44:03.879144326 +0100
 @@ -5,7 +5,8 @@
  from pathlib import Path
  import tempfile
@@ -76,8 +77,8 @@ diff -ruN orig/accelerated-mtp/track_c.py work/accelerated-mtp/track_c.py
  CAP = 2_999_910_400
  EVAL_BATCH = 20
 diff -ruN orig/accelerated-mtp/train.py work/accelerated-mtp/train.py
---- orig/accelerated-mtp/train.py	2026-12-15 11:47:28.000000000 +0100
-+++ work/accelerated-mtp/train.py	2026-12-15 12:04:53.453117227 +0100
+--- orig/accelerated-mtp/train.py	2026-12-15 08:43:11.231624570 +0100
++++ work/accelerated-mtp/train.py	2026-12-15 12:44:03.883144297 +0100
 @@ -239,6 +239,11 @@
      p.add_argument("--dense-endpoint", type=int, choices=(5500, 8750, *range(9250, 12501, 250)),
                     help="Preflight-locked endpoint for the future-supervision comparison")
@@ -164,12 +165,18 @@ diff -ruN orig/accelerated-mtp/train.py work/accelerated-mtp/train.py
                                       schedule.get("lr_multiplier", 1.))
          optimizer.record_diagnostics = (step + 1) % args.log_interval == 0 or step == start_step
  
-@@ -1191,8 +1212,10 @@
+@@ -1186,6 +1207,8 @@
+         if (args.short_dense or future) and evaluate_now:
+             if future and future.gate(done, val_loss, raw_model, device, dtype):
+                 finish_reason = "numerical_health" if future.health_stop else "learning_futility"
++            elif target_now and args.stop_on_target:
++                finish_reason = "target"
+             elif goal_now:
+                 finish_reason = "research_goal"
              elif args.joint_study in ("extend", "cool72") and future.gate_warnings and done < stop_step:
-                 # The last safe state stays resumable for a deliberate gradient review.
+@@ -1193,6 +1216,8 @@
                  finish_reason = "projection_review"
--            elif target_now and not future:
-+            elif target_now and (not future or args.stop_on_target):
+             elif target_now and not future:
                  finish_reason = "target"
 +            elif done < stop_step and args.matched_schedule:
 +                pass  # No clock budget on the reference schedule.

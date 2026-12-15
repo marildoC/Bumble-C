@@ -40,8 +40,11 @@ def any_source(suite_dir: Path) -> Path:
 
 
 def compare(data: Path, expected: dict) -> dict:
-    return {name: {"expected": expected[name], "actual": sha256_file(data / name),
-                   "match": sha256_file(data / name) == expected[name]} for name in CHECKED}
+    result = {}
+    for name in CHECKED:
+        actual = sha256_file(data / name)
+        result[name] = {"expected": expected[name], "actual": actual, "match": actual == expected[name]}
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -4,7 +4,9 @@ A single-GPU training branch for the [MiniPLE challenge](https://github.com/spin
 
 ![Python 3.12](resources/badges/python.svg) ![PyTorch 2.8.0](resources/badges/pytorch.svg) ![CUDA 12.8](resources/badges/cuda.svg) ![Linux x86_64](resources/badges/linux.svg)
 
-The 146.5M-parameter decoder learns up to three future tokens from a shared vocabulary head early in training. Inference uses ordinary next-token prediction. The [standalone driver](mtp72/) runs the [published model](02-Accelerated-MTP/src/model.py), [FP16 decoder](02-Accelerated-MTP/src/range_execution.py) and [NorMuon + AdamW optimizer](02-Accelerated-MTP/src/muon.py) in a single process. Choose the horizon before launch. A fresh run needs no earlier checkpoints or experiment logs.
+## How we trained the model
+
+We trained the [146.5M-parameter MiniPLE decoder](02-Accelerated-MTP/src/model.py) on [Ultra-FineWeb L2 and L3](resources/corpus.json). A single output head initially learned from the next three tokens. We phased out the third-token target by update 1,500 and the second by update 3,000, leaving only next-token prediction. After a 62-update warmup, we held both learning rates at their peaks through update 6,000, then at **72% of peak** for updates 6,001–9,500. For updates 9,501–12,250, we switched from 10,240 sampled candidates to the full 32,768-token vocabulary and reduced both rates to zero.
 
 | Historical run on one RTX 3090 | Updates | Predicted tokens | Validation CE | Elapsed |
 |---|---:|---:|---:|---:|
@@ -13,6 +15,8 @@ The 146.5M-parameter decoder learns up to three future tokens from a shared voca
 The original run used [three stages](02-Accelerated-MTP/configs/lineage.json). The driver fixes the [recorded endpoint](02-Accelerated-MTP/configs/cooldown.json) by default and removes the historical time limit. Its GPU performance has yet to be measured. The [Track C target](https://github.com/spindro/miniple-challenge/blob/main/docs/TRACKS.md#c-reach-the-same-loss-sooner-on-one-rtx-3090) of CE ≤ 3.0082439556717873 remains **unreached**.
 
 ## Set up
+
+The [standalone driver](mtp72/) runs the [FP16 decoder](02-Accelerated-MTP/src/range_execution.py) and [NorMuon + AdamW optimizer](02-Accelerated-MTP/src/muon.py) in a single process. A fresh run needs no earlier checkpoints or experiment logs.
 
 Use Linux x86-64, Python 3.12 and one visible BF16-capable NVIDIA GPU. The original machine had 24 GB of VRAM. Allow space for the prepared corpus (~6 GB), the Python environment, dataset and compiler caches, and at least 8 GiB free in the run filesystem.
 

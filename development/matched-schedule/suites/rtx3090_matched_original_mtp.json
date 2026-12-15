@@ -1,0 +1,160 @@
+{
+  "suite": "rtx3090_matched_original_mtp",
+  "description": "MiniPLE baseline, Original MTP and Accelerated MTP on the Fast16 schedule, each stopping at the first scheduled validation with CE <= 3.0082439556717873. Arms: original-mtp.",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "power_limit_min_w": 345,
+    "power_limit_max_w": 355
+  },
+  "disk_gb": 100,
+  "timeout_minutes": 1020,
+  "estimate": "About 13 h: environment ~0.2 h, tests ~0.2 h, corpus ~0.7 h, pilots ~0.25 h per arm, full runs ~12 h if every arm runs to its endpoint, evaluations ~0.1 h per arm. A run that reaches the target stops early.",
+  "steps": [
+    {
+      "name": "gpu_unit_tests",
+      "kind": "unittest",
+      "purpose": "Repository tests on the RTX 3090, including CUDA checks",
+      "args": [
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ]
+    },
+    {
+      "name": "development_tests",
+      "kind": "unittest",
+      "purpose": "Matched-schedule patches, plans and report on the RTX 3090",
+      "args": [
+        "discover",
+        "-s",
+        "development/matched-schedule/tests",
+        "-v"
+      ]
+    },
+    {
+      "name": "materialize",
+      "kind": "script",
+      "purpose": "Verify each published snapshot, apply its patch, install the frozen references",
+      "script": "development/matched-schedule/scripts/materialize.py",
+      "args": [
+        "--suite-dir",
+        "{suite_dir}",
+        "--out",
+        "{step_dir}",
+        "--arms",
+        "original-mtp"
+      ]
+    },
+    {
+      "name": "prepare_data",
+      "kind": "script",
+      "requires": [
+        "materialize"
+      ],
+      "purpose": "Prepare the 3B corpus, check it against the published Bumble-C runs and freeze it",
+      "script": "development/matched-schedule/scripts/prepare_data.py",
+      "args": [
+        "--suite-dir",
+        "{suite_dir}",
+        "--data-dir",
+        "data/ultrafineweb_3b",
+        "--out",
+        "{step_dir}",
+        "--clean-hf-cache"
+      ]
+    },
+    {
+      "name": "pilot_original-mtp",
+      "kind": "script",
+      "requires": [
+        "gpu_unit_tests",
+        "development_tests",
+        "prepare_data"
+      ],
+      "purpose": "250-update pilot: compile, sampled updates, one scheduled validation, a checkpoint write",
+      "script": "development/matched-schedule/scripts/train_arm.py",
+      "args": [
+        "--arm",
+        "original-mtp",
+        "--suite-dir",
+        "{suite_dir}",
+        "--data-dir",
+        "data/ultrafineweb_3b",
+        "--out",
+        "{step_dir}",
+        "--stop-after-update",
+        "250",
+        "--discard-checkpoints"
+      ]
+    },
+    {
+      "name": "train_original-mtp",
+      "kind": "script",
+      "requires": [
+        "pilot_original-mtp"
+      ],
+      "purpose": "Full run on the matched schedule, stopping at the first qualifying scheduled validation",
+      "script": "development/matched-schedule/scripts/train_arm.py",
+      "args": [
+        "--arm",
+        "original-mtp",
+        "--suite-dir",
+        "{suite_dir}",
+        "--data-dir",
+        "data/ultrafineweb_3b",
+        "--out",
+        "{step_dir}"
+      ]
+    },
+    {
+      "name": "install_eval_harness",
+      "kind": "script",
+      "requires": [
+        "gpu_unit_tests"
+      ],
+      "purpose": "Install the pinned evaluation harness after training; fail if torch changes",
+      "script": "development/runner/install_eval_harness.py",
+      "args": [
+        "--requirements",
+        "01-Baseline-MiniPLE/src/requirements-eval.txt",
+        "--out",
+        "{step_dir}/harness.json"
+      ]
+    },
+    {
+      "name": "eval_original-mtp",
+      "kind": "script",
+      "requires": [
+        "train_original-mtp",
+        "install_eval_harness"
+      ],
+      "purpose": "Frozen CE and full zero-shot benchmarks of the qualifying or endpoint checkpoint",
+      "script": "development/matched-schedule/scripts/evaluate_arm.py",
+      "args": [
+        "--arm",
+        "original-mtp",
+        "--suite-dir",
+        "{suite_dir}",
+        "--run-dir",
+        "{suite_dir}/train_original-mtp/run",
+        "--out",
+        "{step_dir}"
+      ]
+    },
+    {
+      "name": "report",
+      "kind": "script",
+      "purpose": "MATCHED_REPORT.md and matched_summary.json: reached or not reached, timers, memory, benchmarks",
+      "script": "development/matched-schedule/scripts/report.py",
+      "args": [
+        "--suite-dir",
+        "{suite_dir}",
+        "--md-out",
+        "{suite_dir}/MATCHED_REPORT.md",
+        "--json-out",
+        "{suite_dir}/matched_summary.json"
+      ]
+    }
+  ]
+}

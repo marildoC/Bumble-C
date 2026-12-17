@@ -1,42 +1,31 @@
 # Accelerated MTP · 12k
 
-[Project](../../) · [Comparison](../) · [Model](src/model.py) · [Trainer](src/train.py) · [Configuration](configs/training.json)
+[Project](../../) · [All experiments](../) · [Model](src/model.py) · [Trainer](src/train.py) · [Config](configs/training.json)
 
-**Dense decoder · temporary multi-token supervision** · 146,496,016 parameters · RTX 3090 · 310 W limit
+**Dense decoder · temporary MTP + FP16 execution** · 146.5M parameters · RTX 3090 · 310 W limit
 
-The dense network keeps one output head. It learns three horizons initially, then predicts only the next token after update 3,000. The compiled training path uses scaled FP16 matrix work with BF16 lexical and output operations and FP32 master parameters.
+## What it tests
 
-NorMuon and AdamW peak at 0.0008 and 0.0006. Sampling uses 10,240 candidates through update 9,250. The last 2,750 updates use all 32,768 tokens with a square-root cooldown. The last data mixture is 75% L2 text.
+First FP16-accelerated MTP run at **baseline peak learning rates** (NorMuon `0.0008`, AdamW `0.0006`). Uses temporary 3-token supervision through update 3,000, range-scaled FP16 matrix execution with BF16 lexical/output ops and FP32 masters, 10,240 candidates through update 9,250, and a 2,750-update full-vocabulary square-root cooldown (ending on 75% L2 text).
 
-## Validation
+## Results
 
-| Next-token CE | Perplexity | Training time | Updates | Processed tokens |
-|---:|---:|---:|---:|---:|
-| **3.045745** | 21.026 | 5:32:10 | 12,000 | 1,966,080,000 |
-
-The fixed evaluation covers 262,144 targets across 128 sequences, with all 32,768 vocabulary entries scored.
+| Val CE ↓ | Perplexity | Wall time | Updates | Tokens |
+|--:|--:|--:|--:|--:|
+| **3.045745** | 21.026 | 5:32:10 | 12,000 | 1.97B |
 
 ![Validation CE over training time](results/learning.png)
 
-## Zero-shot evaluation
+| Task | Score | Δ vs local control |
+|:--|--:|--:|
+| HellaSwag | 31.80% | -0.71 pp |
+| PIQA | 64.25% | +0.05 pp |
+| ARC-Easy | 52.10% | -1.73 pp |
+| ARC-Challenge | 24.40% | -2.05 pp |
 
-| Zero-shot task | Questions | Metric | Score | Δ vs local control |
-|:--|--:|:--|--:|--:|
-| HellaSwag | 10,042 | Normalized accuracy | 31.80% | -0.71 pp |
-| PIQA | 1,838 | Accuracy | 64.25% | +0.05 pp |
-| ARC-Easy | 2,376 | Accuracy | 52.10% | -1.73 pp |
-| ARC-Challenge | 1,172 | Normalized accuracy | 24.40% | -2.05 pp |
+**Takeaway:** Completed 2,750 more updates than [Original MTP](../../03-Original-MTP/) in 14m 38s less wall time, lowering CE by `0.038362`. Raising peak LRs in [Accelerated MTP · 72%](../../02-Accelerated-MTP/) gained another `0.029115 CE`.
 
-The accelerated run completed 2,750 more updates than original MTP in 14 minutes 38 seconds less. CE improved by 0.038362. Precision, execution and training length all changed.
+---
 
-[Validation history](results/validation.csv) · [Training events](results/training.jsonl) · [Full evaluation](results/benchmarks.json) · [Item scores](results/item-scores.csv)
-
-## Recorded execution
-
-| Updates | Source snapshot | Charged seconds | Timing endpoint |
-|:---|:---|---:|:---|
-| 1–12,000 | [b99174e67f](src/) | 19,929.79 | checkpoint save |
-
-[Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../../resources/)
-
-The release includes source and measurements for this run. Its weights are outside the release, which holds the four reference runs.
+**Records:** [Source (`b99174e67f`)](src/) · [Validation](results/validation.csv) · [Events](results/training.jsonl) · [Benchmarks](results/benchmarks.json) · [Item scores](results/item-scores.csv) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Guide](../../resources/)  
+*Weights are outside the 4-model reference release.*

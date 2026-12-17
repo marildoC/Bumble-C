@@ -1,42 +1,31 @@
 # Middle stride 4
 
-[Project](../../) · [Comparison](../) · [Model](src/model.py) · [Trainer](src/train.py) · [Configuration](configs/training.json)
+[Project](../../) · [All experiments](../) · [Model](src/model.py) · [Trainer](src/train.py) · [Config](configs/training.json)
 
-**Dense decoder · sparse training** · 146,496,016 parameters · RTX 3090 · 300 W limit
+**Dense decoder · sparse training** · 146.5M parameters · RTX 3090 · 300 W limit
 
-During compressed updates, the first and last blocks still process every position. Each group of four middle blocks computes a correction at one position in four. Causal sharing allows nearby positions to reuse available history without access to the future.
+## What it tests
 
-The schedule gradually returns to full computation. The run contains 11,900 compressed and 6,410 dense updates. Every update from 12,500 onward is dense. Evaluations use the full deployed decoder throughout.
+Tests token-level compute sharing in the middle layers during training while keeping the deployed dense architecture unchanged. For 11,900 compressed updates, each group of four middle blocks computes updates at 1 in 4 positions and causally shares them with nearby positions; every update from 12,500 onward (6,410 total) and all evaluations run fully dense.
 
-## Validation
+## Results
 
-| Next-token CE | Perplexity | Training time | Updates | Processed tokens |
-|---:|---:|---:|---:|---:|
-| **3.149637** | 23.328 | 7:28:49 | 18,310 | 2,999,910,400 |
-
-The fixed evaluation covers 262,144 targets across 128 sequences, with all 32,768 vocabulary entries scored.
+| Val CE ↓ | Perplexity | Wall time | Updates | Tokens |
+|--:|--:|--:|--:|--:|
+| **3.149637** | 23.328 | 7:28:49 | 18,310 | 3.00B |
 
 ![Validation CE over training time](results/learning.png)
 
-## Zero-shot evaluation
+| Task | Score | Δ vs local control |
+|:--|--:|--:|
+| HellaSwag | 30.38% | -2.12 pp |
+| PIQA | 61.86% | -2.34 pp |
+| ARC-Easy | 50.67% | -3.16 pp |
+| ARC-Challenge | 24.23% | -2.22 pp |
 
-| Zero-shot task | Questions | Metric | Score | Δ vs local control |
-|:--|--:|:--|--:|--:|
-| HellaSwag | 10,042 | Normalized accuracy | 30.38% | -2.12 pp |
-| PIQA | 1,838 | Accuracy | 61.86% | -2.34 pp |
-| ARC-Easy | 2,376 | Accuracy | 50.67% | -3.16 pp |
-| ARC-Challenge | 1,172 | Normalized accuracy | 24.23% | -2.22 pp |
+**Takeaway:** Cut wall time by 34.9% at equal token exposure, but even a 6,410-update dense finish left a `+0.140128 CE` gap to the baseline.
 
-The run saved 34.9% of the local control’s training time at the same token count. Final CE was higher by 0.140128. The dense finish recovered only part of the gap.
+---
 
-[Validation history](results/validation.csv) · [Training events](results/training.jsonl) · [Full evaluation](results/benchmarks.json)
-
-## Recorded execution
-
-| Updates | Source snapshot | Charged seconds | Timing endpoint |
-|:---|:---|---:|:---|
-| 1–18,310 | [21f30cce15](src/) | 26,928.71 | checkpoint save |
-
-[Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../../resources/)
-
-The release includes source and measurements for this run. Its weights are outside the release, which holds the four reference runs.
+**Records:** [Source (`21f30cce15`)](src/) · [Validation](results/validation.csv) · [Events](results/training.jsonl) · [Benchmarks](results/benchmarks.json) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Guide](../../resources/)  
+*Weights are outside the 4-model reference release.*

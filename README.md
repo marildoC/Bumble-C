@@ -8,7 +8,7 @@ Joint work by [@marildoC](https://github.com/marildoC) · [@CiottoloMaggico](htt
 
 We studied how quickly a 146.5M-parameter MiniPLE decoder can reach the course target of **3.008244 validation cross-entropy (CE)** on a single **NVIDIA RTX 3090 (24 GB)**. We explored two complementary ideas: **Fast16** speeds up computation with FP16 tensor-core execution, fused Triton kernels, and doubled learning rates; **Temporary multi-token prediction (MTP)** improves sample efficiency via a transient 3-token training objective with zero inference overhead; and **Accelerated MTP** combines both. Every final model deploys the exact same dense decoder and single next-token head.
 
-[Model checkpoints](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) · [Reference runs](resources/reference-runs/) · [All 17 experiments](05-All-Experiments/) · [Results CSV](05-All-Experiments/results.csv) · [Reproduction guide](resources/)
+[Report](REPORT.md) · [Proposal](PROPOSAL.md) · [Model checkpoints](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) · [Reference runs](resources/reference-runs/) · [All 17 experiments](05-All-Experiments/) · [Results CSV](05-All-Experiments/results.csv) · [Reproduction guide](resources/)
 
 ## Headline results · Reference runs
 
@@ -86,6 +86,7 @@ See the full 17-run comparison table and pairwise takeaways in [05-All-Experimen
 | [03-Original-MTP/](03-Original-MTP/) | Temporary MTP principal implementation & exploratory 9,250-update run (3.0841 CE, 5h 47m), [ledger](03-Original-MTP/LEDGER.md) |
 | [04-Fast16/](04-Fast16/) | Fast16 reference implementation & 350 W run (**3.0021 CE, 7h 17m**), plus [LEDGER.md](04-Fast16/LEDGER.md) and [CHANGELOG.md](04-Fast16/CHANGELOG.md) |
 | [05-All-Experiments/](05-All-Experiments/) | Master index of all 17 runs, including the other three 350 W reference runs (`15`–`17`, with best CE **3.0020**) |
+| [REPORT.md](REPORT.md) | Research report in the course template: question, method, reproduction, results, interpretation, cost and limitations, artifact index |
 | [PROPOSAL.md](PROPOSAL.md) | Experiment proposal in the course template, with the reference-run ledger |
 | [resources/](resources/) & [tests/](tests/) | [Reproduction guide](resources/), [reference-run records](resources/reference-runs/), verification/plotting scripts, and [unit tests](tests/) |
 

@@ -1,6 +1,6 @@
 # Fast16
 
-[Project](../) · [Comparison](../05-All-Experiments/) · [Model](src/model.py) · [Trainer](src/train.py) · [Configuration](configs/training.json)
+[Project](../) · [Comparison](../05-All-Experiments/) · [Model](src/model.py) · [Trainer](src/train.py) · [Configuration](configs/training.json) · [Ledger](LEDGER.md) · [Changelog](CHANGELOG.md)
 
 **Dense decoder · FP16 execution and doubled learning rates** · 146,496,016 parameters · RTX 3090 · 350 W limit
 
@@ -96,7 +96,14 @@ The run also set `TORCHINDUCTOR_COMPILE_THREADS=8` and `OMP_NUM_THREADS=4`. From
 
 The trainer wrote [metrics.jsonl](results/metrics.jsonl), the unconverted event log behind the validation curve and training windows. [result.json](results/result.json) follows the course result template. It records the target crossing, both timers, peak memory, correctness checks and limitations. The [data verification](results/data-verify.json) confirms all six SHA-256 digests and records 2,080 seconds of preparation.
 
-The [RTX 3090 evaluation suite](results/evaluation-suite/EVAL_REPORT.md) produced the zero-shot scores. It first reran the [GPU unit tests](results/evaluation-suite/gpu-unit-tests.txt) and checked the uploaded checkpoint, then [reproduced the frozen CE](results/evaluation-suite/frozen-validation.json) exactly. The [development ledger](development/) lists every attempt, including failed launches and the short pilots that separate FP16 execution from the learning-rate change.
+The [RTX 3090 evaluation suite](results/evaluation-suite/EVAL_REPORT.md) produced the zero-shot scores. It first reran the [GPU unit tests](results/evaluation-suite/gpu-unit-tests.txt) and checked the uploaded checkpoint, then [reproduced the frozen CE](results/evaluation-suite/frozen-validation.json) exactly.
+
+The [experiment ledger](LEDGER.md) lists every attempted run of the development repository that produced Fast16, including failed launches, profiling runs, numerical diagnostics and short pilots. The 3B training run is row 87 and the RTX 3090 evaluation suite is row 88. The [changelog](CHANGELOG.md) records the code changes behind each row.
+
+- Commit identifiers, file paths and `runs/` directories in both files refer to the development repository. The published source snapshot is revision `71b8f19` ([source integrity](configs/source.json)).
+- Each GPU UUID is replaced by a stable label such as `GPU #9`. The same physical GPU keeps the same label, so comparisons between runs on the same or different GPUs remain readable. Rented instance and offer IDs are removed.
+- Development timings on Modal A10 and A10G GPUs are not RTX 3090 results. Rows record GPU-hours as `TBD` where they were not measured. The total compute across all attempts is therefore not summed.
+- Short pilots isolate the two parts of the 3B recipe at short horizons. Row 81 compares FP16 execution with the BF16 control over 1,500 updates. Rows 84 and 86 vary the learning rates, up to a 4,000-update confirmation.
 
 The development report produced five figures:
 

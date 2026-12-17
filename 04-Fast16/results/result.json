@@ -199,7 +199,7 @@
     "Development-set result on the public validation stream; no instructor-held-out test set was available.",
     "No matched reference yet: the comparisons use the supplied assignment run (390 W, complete-run endpoint, not a saved first crossing) and the Bumble-C reproduced baseline (different machine, 300 W). Track C requires a matched reference on the same hardware, software, cache state, timers and save policy.",
     "FP16 execution and doubled learning rates changed together in the 3B run; their separate effects come only from short-horizon pilots (development ledger rows 81, 84 and 86).",
-    "all_attempts_gpu_hours is not summed: several development rows record GPU-hours as TBD (04-Fast16/development/LEDGER.md). This run alone used 7.2849 GPU-hours to the target.",
+    "all_attempts_gpu_hours is not summed: several development rows record GPU-hours as TBD (04-Fast16/LEDGER.md). This run alone used 7.2849 GPU-hours to the target.",
     "Rented RTX 3090 at a 350 W power limit; other Bumble-C runs used 300-310 W on a different machine."
   ]
 }

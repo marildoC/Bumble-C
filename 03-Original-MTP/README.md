@@ -20,6 +20,8 @@ The fixed evaluation covers 262,144 targets across 128 sequences, with all 32,76
 
 ![Validation CE over training time](results/learning.png)
 
+The [reference original MTP](../05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/) run keeps this recipe on the full 18,310-update schedule of Fast16. It reached the course target at update 18,000 with 3.003684 CE in 10:33:21.
+
 ## Zero-shot evaluation
 
 | Zero-shot task | Questions | Metric | Score | Δ vs local control |

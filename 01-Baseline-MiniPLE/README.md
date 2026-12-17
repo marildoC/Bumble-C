@@ -29,6 +29,8 @@ The fixed evaluation covers 262,144 targets across 128 sequences, with all 32,76
 
 ![Validation CE over training time](results/learning.png)
 
+The [reference baseline](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) repeats this recipe on the reference schedule and stopping rule of Fast16, on the RTX 3090 used by the reference MTP runs, at 350 W. It finished at 3.009984 in 10:41:04 and did not reach the course target of 3.008244.
+
 ## Zero-shot evaluation
 
 | Zero-shot task | Questions | Metric | Score | Δ vs local control |

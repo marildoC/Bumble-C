@@ -187,12 +187,64 @@ def compare(data):
     save(fig, ROOT / "resources/learning.png")
 
 
+TARGET = 3.0082439556717873
+
+
+def reference(data):
+    """The four reference runs: same schedule and stopping rule, CE and throughput against time."""
+    fig, (upper, lower) = plt.subplots(2, 1, figsize=(11.6, 7.0), sharex=True,
+                                       gridspec_kw={"height_ratios": [1.32, 1]})
+    fig.subplots_adjust(left=.088, right=.975, bottom=.115, top=.855, hspace=.36)
+    for ax in (upper, lower):
+        axis_style(ax)
+        ax.set_xlim(0, 11.5)
+        ax.set_xticks(range(12))
+        ax.grid(axis="x", lw=.6, color="#E8ECF0")
+    series = [
+        ("matched_baseline", "Reference baseline", BASE, "s", ((6, 10), "left")),
+        ("matched_original-mtp", "Reference original MTP", MTP, "^", ((-8, -20), "right")),
+        ("matched_accelerated-mtp", "Reference accelerated MTP", FAST, "o", ((10, -16), "left")),
+        ("rtx3090_track_c_3b_cand", "Fast16", FAST16, "D", ((-10, -20), "right")),
+    ]
+    for run, label, color, marker, (offset, align) in series:
+        folder = experiment(data, run)
+        validation = rows(folder / "validation.csv")
+        x = [float(p["elapsed_seconds"]) / 3600 for p in validation]
+        y = [float(p["ce"]) for p in validation]
+        upper.plot(x, y, color=color, lw=1.65, marker=marker, markersize=4.4,
+                   markeredgecolor="white", markeredgewidth=.4, label=label, zorder=3)
+        upper.scatter(x[-1], y[-1], marker=marker, edgecolor="white", color=color, s=72, zorder=4)
+        upper.annotate(f"{y[-1]:.6f}", (x[-1], y[-1]), xytext=offset, textcoords="offset points",
+                       color=color, ha=align, fontsize=10.7, weight="bold")
+        with (folder / "training.jsonl").open(encoding="utf-8") as f:
+            windows = [json.loads(line) for line in f]
+        lower.scatter([w["elapsed_seconds"] / 3600 for w in windows],
+                      [w["tokens_per_second"] / 1000 for w in windows],
+                      marker=marker, s=9, linewidths=0, c=color, alpha=.56)
+    heading(upper, "A    Next-token validation loss")
+    heading(lower, "B    Throughput by training window")
+    upper.set(ylim=(2.962, 3.415), yticks=[3, 3.1, 3.2, 3.3, 3.4])
+    upper.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
+    upper.set_ylabel("Cross-entropy", fontsize=11, color=INK, labelpad=9)
+    upper.tick_params(axis="x", labelbottom=False)
+    upper.axhline(TARGET, color=INK, linewidth=.9, ls=(0, (5, 4)), alpha=.8)
+    upper.text(.20, TARGET + .009, "Course target 3.008244", fontsize=9.8, color=INK)
+    lower.set(ylim=(60, 125), yticks=[60, 70, 80, 90, 100, 110, 120])
+    lower.set_ylabel("Thousand tokens/s", fontsize=11, color=INK, labelpad=9)
+    lower.set_xlabel("Elapsed training time (hours)", labelpad=10, fontsize=11, color=INK)
+    fig.legend(*upper.get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(.52, .995),
+               frameon=False, ncol=4, fontsize=11.4, labelcolor=INK, markerscale=1.7,
+               columnspacing=2.2, handlelength=2.6)
+    save(fig, ROOT / "resources/reference-runs.png")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--overview-only", action="store_true", help="Only rebuild the two main README figures")
+    parser.add_argument("--overview-only", action="store_true", help="Only rebuild the three main README figures")
     models = rows(TABLE)
     if not parser.parse_args().overview_only:
         for entry in models:
             single(entry)
     matched(models)
     compare(models)
+    reference(models)

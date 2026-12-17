@@ -34,6 +34,8 @@ The fixed evaluation covers 262,144 targets across 128 sequences, with all 32,76
 
 Compared at the same update, the run leads the baseline through update 7,750. It trails at most validations between updates 8,000 and 13,500, by up to 0.008196 CE at update 12,250. From update 13,750 onward it leads at every validation. At update 17,500 it scored 3.008384, already below the [baseline endpoint](../01-Baseline-MiniPLE/) of 3.009509, after 7:10:16. At update 17,750 it led the baseline at the same update by 0.017764 CE. The baseline needed 18,310 updates and 11:29:14 for its endpoint.
 
+Fast16 is one of the four [reference runs](../resources/reference-runs/). The other three later trained the baseline and both MTP recipes on this schedule, with the same stopping rule and power limit, on a different rented RTX 3090. The [reference baseline](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) missed the target, ending at 3.009984 in 10:41:04. [Accelerated MTP](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/) reached it at update 17,500 with 3.002041 in 7:39:53, 22 min 47 s after Fast16.
+
 ## Zero-shot evaluation
 
 | Zero-shot task | Questions | Metric | Score | Δ vs local control |

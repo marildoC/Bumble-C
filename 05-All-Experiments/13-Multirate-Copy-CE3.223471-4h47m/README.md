@@ -41,4 +41,4 @@ The controller stopped training early. The time shown is the cost through that s
 
 [Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../../resources/)
 
-The release includes source and measurements for this run. Its weights are outside the four-model release.
+The release includes source and measurements for this run. Its weights are outside the seven-model release.

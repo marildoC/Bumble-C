@@ -18,6 +18,9 @@ MODEL_FOLDERS = {
     "accelerated": "02-Accelerated-MTP",
     "original": "03-Original-MTP",
     "fast16": "04-Fast16",
+    "reference-accelerated": "05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m",
+    "reference-original": "05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m",
+    "reference-baseline": "05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m",
 }
 
 

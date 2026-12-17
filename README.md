@@ -114,15 +114,15 @@ The CPU checks run offline with synthetic inputs. CUDA checks run when supported
 <details>
 <summary><strong>Download a checkpoint and run CPU inference</strong></summary>
 
-The [model release](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) contains four full training states, about 1.4 GB each. Choose `baseline`, `accelerated`, `original` or `fast16`. The following example uses Python 3.12 on Linux and a GitHub CLI session with read access.
+The [model release](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) contains seven full training states, about 1.4 GB each. Choose a reference run with `fast16`, `reference-accelerated`, `reference-original` or `reference-baseline`, or a principal run on its own schedule with `baseline`, `accelerated` or `original`. The following example uses Python 3.12 on Linux and a GitHub CLI session with read access.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install numpy tokenizers==0.23.3 huggingface_hub
-python resources/model_release.py fetch accelerated
-python resources/model_release.py generate accelerated --prompt "The history of science" --tokens 16
+python resources/model_release.py fetch reference-accelerated
+python resources/model_release.py generate reference-accelerated --prompt "The history of science" --tokens 16
 ```
 
 The helper checks the file size and SHA-256 digest before loading. See the [reproduction guide](resources/) for manual downloads and CUDA evaluation.
@@ -142,7 +142,7 @@ python resources/figures.py --overview-only
 
 [Training setup](resources/README.md#preparing-a-new-baseline) · [Dataset revisions](resources/corpus.json) · [Branch dependencies](resources/README.md#branches-and-training-constraints) · [Source credits](NOTICE.md)
 
-The released weights cover the four principal endpoints. Exact continuation of a historical branch also requires its intermediate parent state. The [accelerated model’s lineage](02-Accelerated-MTP/configs/lineage.json) records the handoffs at updates 4,250 and 6,000.
+The released weights cover the four reference runs and the endpoints of the three other principal runs. Exact continuation of a historical branch also requires its intermediate parent state. The [accelerated model’s lineage](02-Accelerated-MTP/configs/lineage.json) records the handoffs at updates 4,250 and 6,000.
 
 </details>
 

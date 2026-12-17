@@ -4,7 +4,7 @@
 
 **Dense decoder · temporary multi-token supervision** · 146.5M parameters · RTX 3090 · 310 W limit
 
-> Principal **short-horizon (9,250-update)** MTP study validating the training objective against a matched single-token control. For the full 350 W schedule that reached the course target (**3.003684 CE** in **10:33:21**), see [Reference original MTP](../05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/).
+> Principal **short-horizon (9,250-update)** MTP study validating the training objective against a matched single-token control. **Exploratory run, not a Track C result.** It used the earlier target and did not save a first-crossing checkpoint. For the full 350 W schedule that reached the course target (**3.003684 CE** in **10:33:21**), see [Reference original MTP](../05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/).
 
 ## Method
 

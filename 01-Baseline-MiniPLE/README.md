@@ -4,7 +4,7 @@
 
 **Dense causal decoder** · 146.5M parameters · RTX 3090 · 300 W limit
 
-> Unchanged MiniPLE architecture reproduced from scratch on our reconstructed corpus; serves as the **local control** for shorter-budget runs. For the 350 W full-schedule reference run (`3.009984 CE` in `10:41:04`), see [Reference baseline](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/).
+> Unchanged MiniPLE architecture reproduced from scratch on our reconstructed corpus; serves as the **local control** for shorter-budget runs. **Exploratory run, not a Track C result.** It used the earlier target and did not save a first-crossing checkpoint. For the 350 W full-schedule reference run (`3.009984 CE` in `10:41:04`), see [Reference baseline](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/).
 
 ## Architecture & training
 

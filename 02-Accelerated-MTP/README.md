@@ -4,7 +4,7 @@
 
 **Dense decoder · temporary MTP + FP16 execution** · 146.5M parameters · RTX 3090 · 310 W limit
 
-> Principal **6-hour-budget** recipe (`5:44:26`, 33% fewer tokens than baseline). For the full 350 W schedule that reached our lowest loss (**3.002041 CE** in **7:39:53**), see [Reference accelerated MTP](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/).
+> Principal **6-hour-budget** recipe (`5:44:26`, 33% fewer tokens than baseline). **Exploratory run, not a Track C result.** It used the earlier target and did not save a first-crossing checkpoint. For the full 350 W schedule that reached our lowest loss (**3.002041 CE** in **7:39:53**), see [Reference accelerated MTP](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/).
 
 ## Method & schedule
 

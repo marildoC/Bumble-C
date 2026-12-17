@@ -4,6 +4,8 @@
 
 Master index of all **17 recorded runs**. Row 1 is the local 300 W baseline control; the remaining 16 runs are sorted by validation CE (lowest first). Click any run name for its code, curve, and detailed metrics.
 
+**Status.** Only the four **§** reference runs are Track C results. Every other row is an **exploratory run, not a Track C result**. These runs used code with the earlier course target (3.0081611946225166), schedules cut to a time budget of about six hours, power limits of 300–310 W and, in several cases, branches from shared parent checkpoints. None saved a first-crossing checkpoint under the current rule, and none reached 3.008244. They explain how the final recipes were chosen ([details](../README.md#which-results-count-for-track-c)).
+
 | Run | Val CE ↓ | Wall time | Updates | Tokens | HellaSwag | PIQA | ARC-E | ARC-C |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
 | [MiniPLE baseline](../01-Baseline-MiniPLE/) | 3.009509 | 11:29:14 | 18,310 | 3.00B | 32.50 | 64.20 | 53.83 | 26.45 |

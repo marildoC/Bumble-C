@@ -29,6 +29,13 @@ All four reference runs train from scratch on the baseline's 18,310-update (3.00
 - **Sample efficiency from MTP alone:** At identical throughput on the same GPU, **Original MTP** leads the baseline at every validation from update 3,000 onward (−0.0109 CE at update 18,000) and reaches the target where the baseline misses it.
 - **Lowest loss & strongest zero-shot:** **Accelerated MTP** reaches our lowest validation CE (**3.002041** at update 17,500, 810 updates early) and matches or beats the reference baseline on all four zero-shot tasks.
 
+## Which results count for Track C
+
+- **Track C results: the four reference runs.** Each trains from scratch within the 3B-token cap on the baseline's schedule. Each stops at the first scheduled validation at or below **3.0082439556717873** and saves that checkpoint. All use cold compiler caches, a 350 W limit and the frozen evaluator. The reference baseline and both MTP runs share one physical GPU, so their times are matched comparisons. Fast16 ran on a different RTX 3090. Its time to target is reported, but it has no matched reference under the course timing rules ([proposal](PROPOSAL.md), [suite ledger](resources/reference-runs/LEDGER.md)).
+- **Exploratory runs: everything else.** These are the reproduced 300 W baseline, the principal short-schedule runs in [02](02-Accelerated-MTP/) and [03](03-Original-MTP/), and the other variants in [05-All-Experiments](05-All-Experiments/), twelve runs in total. They were development studies. They used code with the earlier course target (3.0081611946225166), schedules cut to a time budget of about six hours, power limits of 300–310 W and, in several cases, branches from shared parent checkpoints. None saved a first-crossing checkpoint under the current rule, and none reached 3.008244. The closest was the reproduced baseline at 3.009509. **They are not Track C results.** They document how the final recipes were chosen ([original MTP ledger](03-Original-MTP/LEDGER.md), [accelerated MTP ledger](02-Accelerated-MTP/LEDGER.md), [Fast16 ledger](04-Fast16/LEDGER.md)).
+
+Each model has a [demonstration](01-Baseline-MiniPLE/DEMONSTRATION.md) with its hypothesis, a reproducible evaluation, fixed-prompt samples and a failure case: [baseline](01-Baseline-MiniPLE/DEMONSTRATION.md) · [accelerated MTP](02-Accelerated-MTP/DEMONSTRATION.md) · [original MTP](03-Original-MTP/DEMONSTRATION.md) · [Fast16](04-Fast16/DEMONSTRATION.md).
+
 ## What we built
 
 ### 1. Fast16 · FP16 execution & doubled learning rates
@@ -62,7 +69,7 @@ Because all three terms share a single denominator, [the implementation](03-Orig
 
 ## Beyond the reference runs
 
-We ran **17 complete experiments** in total (4 reference runs, 1 reproduced 300 W baseline control, and 12 ablations/architectural variants). Every model that came close to the target under 8 hours kept the full 640-channel dense decoder:
+The runs in this section are **exploratory, not Track C results** ([why](#which-results-count-for-track-c)). We ran **17 complete experiments** in total (4 reference runs, 1 reproduced 300 W baseline control, and 12 ablations/architectural variants). Every model that came close to the target under 8 hours kept the full 640-channel dense decoder:
 
 - **Narrower middle blocks (`width 384`):** Trained all 3.00B tokens in 7h 02m, yet finished at 3.0905 CE—worse than Original MTP with half the tokens ([exchange](05-All-Experiments/07-Width384-Context-Exchange-CE3.088946-7h13m/), [n-grams](05-All-Experiments/08-Width384-Ngram-CE3.090507-7h01m/)).
 - **Sparse token sharing (`stride 4`):** Cut wall time by 34.9% at equal tokens, but even with a dense final phase left a +0.140 CE gap ([stride 4](05-All-Experiments/12-Middle-Stride4-CE3.149637-7h28m/)).
@@ -74,11 +81,12 @@ See the full 17-run comparison table and pairwise takeaways in [05-All-Experimen
 
 | Folder | Contents |
 |:--|:--|
-| [01-Baseline-MiniPLE/](01-Baseline-MiniPLE/) | Unchanged MiniPLE baseline reproduced at 300 W (local control for short-budget studies; 3.0095 CE, 11h 29m) |
-| [02-Accelerated-MTP/](02-Accelerated-MTP/) | Accelerated MTP principal implementation & 6h-budget 72% run (3.0166 CE, 5h 44m) |
-| [03-Original-MTP/](03-Original-MTP/) | Temporary MTP principal implementation & 9,250-update run (3.0841 CE, 5h 47m) |
+| [01-Baseline-MiniPLE/](01-Baseline-MiniPLE/) | Unchanged MiniPLE baseline reproduced at 300 W (exploratory local control for short-budget studies; 3.0095 CE, 11h 29m) |
+| [02-Accelerated-MTP/](02-Accelerated-MTP/) | Accelerated MTP principal implementation & exploratory 6h-budget 72% run (3.0166 CE, 5h 44m), [ledger](02-Accelerated-MTP/LEDGER.md) |
+| [03-Original-MTP/](03-Original-MTP/) | Temporary MTP principal implementation & exploratory 9,250-update run (3.0841 CE, 5h 47m), [ledger](03-Original-MTP/LEDGER.md) |
 | [04-Fast16/](04-Fast16/) | Fast16 reference implementation & 350 W run (**3.0021 CE, 7h 17m**), plus [LEDGER.md](04-Fast16/LEDGER.md) and [CHANGELOG.md](04-Fast16/CHANGELOG.md) |
 | [05-All-Experiments/](05-All-Experiments/) | Master index of all 17 runs, including the other three 350 W reference runs (`15`–`17`, with best CE **3.0020**) |
+| [PROPOSAL.md](PROPOSAL.md) | Experiment proposal in the course template, with the reference-run ledger |
 | [resources/](resources/) & [tests/](tests/) | [Reproduction guide](resources/), [reference-run records](resources/reference-runs/), verification/plotting scripts, and [unit tests](tests/) |
 
 Each run directory follows the same structure: `src/` (code), `configs/` (architecture, schedule, lineage), and `results/` (validation curves, training logs, zero-shot benchmarks).

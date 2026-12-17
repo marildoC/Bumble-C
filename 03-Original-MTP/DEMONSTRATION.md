@@ -6,9 +6,9 @@ This demonstration uses the released checkpoint of the **reference original MTP*
 
 ## Hypothesis
 
-Scoring the next three tokens under one shared distribution during the first 3,000 updates (weights 4:2:1, fading to next-token only) gives a better early representation. The decoder, execution and rates are unchanged, so throughput matches the baseline. Any time saving must come from reaching the target at fewer updates than the matched baseline on the same GPU.
+Scoring the next three tokens under one shared distribution during the first 3,000 updates (weights 4:2:1, fading to next-token only) gives a better early representation. The decoder, execution and rates are unchanged, so throughput matches the baseline. Any time saving must come from reaching the target at fewer updates than the reference baseline on the same GPU.
 
-**Result.** The target was **reached** at update 18,000 with **3.003684** in **10:33:21**. The matched baseline did not reach it within 18,310 updates.
+**Result.** The target was **reached** at update 18,000 with **3.003684** in **10:33:21**. The reference baseline, on the same GPU, did not reach it within 18,310 updates.
 
 ## Reproducible evaluation
 

@@ -25,7 +25,7 @@ All four reference runs train from scratch on the baseline's 18,310-update (3.00
 
 *Wall clocks include compilation, scheduled validations, and checkpoint writes. Fast16 ran on one rented RTX 3090; the other three ran sequentially on a second RTX 3090 from one prepared corpus ([suite records](resources/reference-runs/)).*
 
-- **3+ hours faster to target:** Both **Fast16** (7h 17m) and **Accelerated MTP** (7h 40m) beat the target well before the baseline finishes 10h 41m still 0.001740 CE short.
+- **3+ hours faster to target:** Both **Fast16** (7h 17m) and **Accelerated MTP** (7h 40m) beat the target well before the baseline finishes 10h 41m still 0.001740 CE short. Fast16 ran on a different RTX 3090, so its time has no matched baseline.
 - **Sample efficiency from MTP alone:** At identical throughput on the same GPU, **Original MTP** leads the baseline at every validation from update 3,000 onward (−0.0109 CE at update 18,000) and reaches the target where the baseline misses it.
 - **Lowest loss & strongest zero-shot:** **Accelerated MTP** reaches our lowest validation CE (**3.002041** at update 17,500, 810 updates early) and matches or beats the reference baseline on all four zero-shot tasks.
 
@@ -34,7 +34,7 @@ All four reference runs train from scratch on the baseline's 18,310-update (3.00
 - **Track C results: the four reference runs.** Each trains from scratch within the 3B-token cap on the baseline's schedule. Each stops at the first scheduled validation at or below **3.0082439556717873** and saves that checkpoint. All use cold compiler caches, a 350 W limit and the frozen evaluator. The reference baseline and both MTP runs share one physical GPU, so their times are matched comparisons. Fast16 ran on a different RTX 3090. Its time to target is reported, but it has no matched reference under the course timing rules ([proposal](PROPOSAL.md), [suite ledger](resources/reference-runs/LEDGER.md)).
 - **Exploratory runs: everything else.** These are the reproduced 300 W baseline, the principal short-schedule runs in [02](02-Accelerated-MTP/) and [03](03-Original-MTP/), and the other variants in [05-All-Experiments](05-All-Experiments/), twelve runs in total. They were development studies. They used code with the earlier course target (3.0081611946225166), schedules cut to a time budget of about six hours, power limits of 300–310 W and, in several cases, branches from shared parent checkpoints. None saved a first-crossing checkpoint under the current rule, and none reached 3.008244. The closest was the reproduced baseline at 3.009509. **They are not Track C results.** They document how the final recipes were chosen ([original MTP ledger](03-Original-MTP/LEDGER.md), [accelerated MTP ledger](02-Accelerated-MTP/LEDGER.md), [Fast16 ledger](04-Fast16/LEDGER.md)).
 
-Each model has a [demonstration](01-Baseline-MiniPLE/DEMONSTRATION.md) with its hypothesis, a reproducible evaluation, fixed-prompt samples and a failure case: [baseline](01-Baseline-MiniPLE/DEMONSTRATION.md) · [accelerated MTP](02-Accelerated-MTP/DEMONSTRATION.md) · [original MTP](03-Original-MTP/DEMONSTRATION.md) · [Fast16](04-Fast16/DEMONSTRATION.md).
+Each model has a demonstration with its hypothesis, a reproducible evaluation, fixed-prompt samples and a failure case: [baseline](01-Baseline-MiniPLE/DEMONSTRATION.md) · [accelerated MTP](02-Accelerated-MTP/DEMONSTRATION.md) · [original MTP](03-Original-MTP/DEMONSTRATION.md) · [Fast16](04-Fast16/DEMONSTRATION.md).
 
 ## What we built
 

@@ -6,9 +6,9 @@ This demonstration uses the released checkpoint of the **reference accelerated M
 
 ## Hypothesis
 
-Temporary multi-token prediction improves learning per update. FP16 range-scaled matrix work raises throughput by about a third. Doubled peak rates (NorMuon 0.0016, AdamW 0.0012) keep the loss per update at least as good. Together, the target of 3.008244 is reached in less wall-clock time than the matched baseline and original MTP on the same RTX 3090 and schedule.
+Temporary multi-token prediction improves learning per update. FP16 range-scaled matrix work raises throughput by about a third. Doubled peak rates (NorMuon 0.0016, AdamW 0.0012) keep the loss per update at least as good. Together, the target of 3.008244 is reached in less wall-clock time than the reference baseline and original MTP on the same RTX 3090 and schedule.
 
-**Result.** The target was **reached** at update 17,500 with **3.002041** in **7:39:53**, the lowest CE among our runs. The matched baseline did not reach it. Original MTP needed 2 h 53 min more.
+**Result.** The target was **reached** at update 17,500 with **3.002041** in **7:39:53**, the lowest CE among our runs. The reference baseline, on the same GPU, did not reach it. Original MTP needed 2 h 53 min more.
 
 ## Reproducible evaluation
 

@@ -6,7 +6,7 @@ This demonstration uses the released checkpoint of the **reference baseline**, `
 
 ## Hypothesis
 
-The baseline is the control, not a candidate. The question it answers: does the unchanged MiniPLE recipe reach the course target of 3.008244 on the reference schedule when it runs on the same RTX 3090, at the same 350 W limit and with the same stopping rule as the two MTP candidates? The supplied assignment run ended exactly at the target, so we expected the control to land very close to it. A candidate counts as faster only against this matched control.
+The baseline is the control, not a candidate. The question it answers: does the unchanged MiniPLE recipe reach the course target of 3.008244 on the reference schedule when it runs on the same RTX 3090, at the same 350 W limit and with the same stopping rule as the two MTP candidates? The supplied assignment run ended exactly at the target, so we expected the control to land very close to it. A candidate counts as faster only against this reference baseline.
 
 **Result.** The run did **not reach** the target. It ended at **3.009984** after all 18,310 updates in **10:41:04**.
 

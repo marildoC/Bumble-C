@@ -4,7 +4,7 @@
 
 **Dense decoder · FP16 execution & 2× learning rates** · 146.5M parameters · RTX 3090 · 350 W limit
 
-> One of the four 350 W [reference runs](../resources/reference-runs/) — **fastest model to reach the `3.008244` target** (`7:17:06`, 560 updates early). Keeps the exact MiniPLE architecture, data order, and next-token objective unchanged.
+> One of the four 350 W [reference runs](../resources/reference-runs/) — **fastest model to reach the `3.008244` target** (`7:17:06`, 560 updates early), on its own RTX 3090 without a matched baseline on that GPU. Keeps the exact MiniPLE architecture, data order, and next-token objective unchanged.
 
 ## Key changes over baseline
 
@@ -31,11 +31,13 @@
 
 Reached `3.008384` at update 17,500 and crossed the target at update 17,750 (`3.002137`), finishing 22m 47s ahead of [Reference accelerated MTP](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/) (on a separate RTX 3090). Frozen evaluation reproduced the trainer's CE exactly ([evaluation](results/evaluation.json)).
 
-| Vocabulary phase | Fast16 (350 W) | Local baseline (300 W) | Speedup |
+| Vocabulary phase | Fast16 (350 W) | Reference baseline (350 W, other GPU) | Speedup |
 |:--|--:|--:|--:|
-| 10,240 candidates | **117,675 tok/s** | 76,970 tok/s | 1.53× |
-| 14,336 candidates | **114,414 tok/s** | 75,847 tok/s | 1.51× |
-| Full 32,768 | **101,134 tok/s** | 68,454 tok/s | 1.48× |
+| 10,240 candidates | **117,675 tok/s** | 82,949 tok/s | 1.42× |
+| 14,336 candidates | **114,414 tok/s** | 82,067 tok/s | 1.39× |
+| Full 32,768 | **101,134 tok/s** | 73,202 tok/s | 1.38× |
+
+Medians of steady 10-update windows. The [reference baseline](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) ran on a different RTX 3090, so these ratios include any difference between the two GPUs. Against the exploratory 300 W baseline the ratios were 1.53×, 1.51× and 1.48×.
 
 Initial compile took 113 s with zero recompilation stalls, zero loss-scale overflow skips, and 19.73 GiB peak allocated memory (20.29 GiB reserved).
 

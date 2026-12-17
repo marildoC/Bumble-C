@@ -6,7 +6,7 @@
 
 ## What it tests
 
-Tests token-level compute sharing in the middle layers during training while keeping the deployed dense architecture unchanged. For 11,900 compressed updates, each group of four middle blocks computes updates at 1 in 4 positions and causally shares them with nearby positions; every update from 12,500 onward (6,410 total) and all evaluations run fully dense.
+Tests token-level compute sharing in the middle layers during training while keeping the deployed dense architecture unchanged. During compressed updates, each group of four middle blocks computes updates at 1 in 4 positions and causally shares them with nearby positions. The schedule returns gradually to full computation: 11,900 compressed and 6,410 dense updates in total, with every update from 12,500 onward dense. All evaluations run fully dense.
 
 ## Results
 
@@ -23,7 +23,7 @@ Tests token-level compute sharing in the middle layers during training while kee
 | ARC-Easy | 50.67% | -3.16 pp |
 | ARC-Challenge | 24.23% | -2.22 pp |
 
-**Takeaway:** Cut wall time by 34.9% at equal token exposure, but even a 6,410-update dense finish left a `+0.140128 CE` gap to the baseline.
+**Takeaway:** Cut wall time by 34.9% at equal token exposure, but even with every update dense from 12,500 onward it left a `+0.140128 CE` gap to the baseline.
 
 ---
 

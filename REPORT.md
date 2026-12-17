@@ -17,8 +17,8 @@ Team: [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://githu
 **Claims the evidence supports:**
 
 - **The primary target was met by three of the four reference runs.** The unchanged baseline, run on the same GPU, schedule and rule, ended **0.001740 CE short** of the target after its full schedule (10:41:04).
-- **Accelerated MTP** reached the target in **7:39:53** (update 17,500, CE 3.002041) on the same RTX 3090 as the baseline. Its speed comes mainly from throughput, which was 1.33 times the baseline's, with loss per update at least as good.
-- **Original MTP** reached the target in **10:33:21** at the baseline's throughput. The objective alone made the target reachable. It led the baseline at every validation from update 3,000, but saved only 7 min 43 s relative to the baseline's endpoint.
+- **Accelerated MTP** reached the target in **7:39:53** (update 17,500, CE 3.002041) on the same RTX 3090 as the baseline. Its speed comes mainly from throughput, 1.31–1.33 times the baseline's, and its CE was below the baseline's at every validation from update 3,000.
+- **Original MTP** reached the target in **10:33:21** at the baseline's throughput. The MTP objective, together with NorMuon, made the target reachable; NorMuon alone was worth about −0.004 CE at update 6,000 in our exploratory runs. It led the baseline at every validation from update 3,000, but saved only 7 min 43 s relative to the baseline's endpoint.
 - **Fast16** reached the target in **7:17:06**, the shortest time we recorded. It ran on a different RTX 3090, so its time has **no matched baseline** under the course timing rules. Its CE at equal updates and its throughput support the same conclusion as accelerated MTP. The exact gap to accelerated MTP (22 min 47 s) is not established.
 - **No zero-shot difference between reference runs exceeds about one standard error.** We make no benchmark claim.
 
@@ -126,7 +126,7 @@ Full values: [track_c_manifest.json](resources/track_c_manifest.json).
 | Candidate · [reference original MTP](05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/) | 146,496,016 / 146,496,016 | 2,949,120,000 | 3.003684 | Yes, update 18,000 | 10:33:21 | 10.56 | 19.25 / 20.41 GiB |
 | Candidate · [reference accelerated MTP](05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/) | 146,496,016 / 146,496,016 | 2,867,200,000 | **3.002041** | Yes, update 17,500 | 7:39:53 | 7.66 | 19.71 / 19.75 GiB |
 | Candidate · [Fast16](04-Fast16/) (other GPU) | 146,496,016 / 146,496,016 | 2,908,160,000 | 3.002137 | Yes, update 17,750 | **7:17:06** (unmatched) | 7.28 | 19.73 / 20.29 GiB |
-| Ablation · objective only | original MTP − baseline at the same updates: +0.337899 at 750, −0.004169 at 3,000, −0.010905 at 18,000 | | | | | | |
+| Ablation · objective with NorMuon | original MTP − baseline at the same updates (the baseline uses Muon): +0.337899 at 750, −0.004169 at 3,000, −0.010905 at 18,000 | | | | | | |
 | Ablation · execution and rates (with MTP) | accelerated − original MTP at the same updates: −0.025918 at 3,000, +0.014233 at 10,250, −0.013679 at 17,500; throughput ×1.33 | | | | | | |
 | Ablation · FP16 and rates separately, short horizon (Fast16 pilots, exploratory) | FP16 alone: ×1.28 per update, with validation CE differences within ±0.0065 over 1,500 updates, judged by the ledger to be within BF16 noise (row 81). Doubled rates alone: −0.0495 CE at 4,000 updates with cooldown (row 86) | | | | | | |
 
@@ -170,6 +170,15 @@ Full values: [track_c_manifest.json](resources/track_c_manifest.json).
 | Reference accelerated MTP | 33.30 | 65.23 | 53.75 | 26.28 |
 | Fast16 | 33.64 | 63.98 | 53.87 | 25.34 |
 
+The table above uses each task's course metric: `acc_norm` for HellaSwag and ARC-Challenge, `acc` for PIQA and ARC-Easy. The protocol asks for both accuracies where available:
+
+| Run | HellaSwag acc / acc_norm | PIQA acc / acc_norm | ARC-Easy acc / acc_norm | ARC-Challenge acc / acc_norm |
+|:--|--:|--:|--:|--:|
+| Reference baseline | 29.68 / 33.19 | 64.04 / 62.89 | 53.75 / 47.47 | 22.61 / 25.26 |
+| Reference original MTP | 29.92 / 33.11 | 64.91 / 63.49 | 54.04 / 48.32 | 22.78 / 25.26 |
+| Reference accelerated MTP | 30.06 / 33.30 | 65.23 / 64.36 | 53.75 / 47.35 | 23.12 / 26.28 |
+| Fast16 | 29.89 / 33.64 | 63.98 / 63.38 | 53.87 / 47.77 | 22.70 / 25.34 |
+
 **Plots and full outputs.** Each reference run has:
 - validation CE against consumed tokens;
 - validation CE against elapsed time;
@@ -184,7 +193,7 @@ Each plot marks the target and the schedule and data boundaries. The plots are i
 ## Interpretation
 
 **What the ablations establish.**
-- **The objective helps learning per update.** Original MTP and the baseline ran at the same throughput on the same GPU. MTP is much worse while its auxiliary targets are active (+0.338 at update 750). It overtakes at update 3,000, when they end, and stays ahead at every later validation. The same pattern appeared in the exploratory short-horizon pair (3.084107 against 3.093945 for a single-token control at 9,250 updates).
+- **The objective helps learning per update.** Original MTP and the baseline ran at the same throughput on the same GPU. They also differ in the optimizer: original MTP uses NorMuon, which alone gave about −0.004 CE at update 6,000 in the exploratory runs (3.330167 against 3.333985), a fraction of the −0.016307 gap at that update. MTP is much worse while its auxiliary targets are active (+0.338 at update 750). It overtakes at update 3,000, when they end, and stays ahead at every later validation. The same pattern appeared in the exploratory short-horizon pair (3.084107 against 3.093945 for a single-token control at 9,250 updates).
 - **Wall-clock gains come from execution.** Accelerated MTP's throughput is 1.33 times the baseline's on the same GPU. Its loss per update is not uniformly better than original MTP's: it trails at 33 of the 34 validations between updates 7,000 and 15,250 and only overtakes during the decay.
 - **FP16 and the doubled rates are coupled in both fast recipes.** At the 3B scale they cannot be separated. Fast16's short pilots suggest that FP16 is loss-neutral and that the doubled rates give the CE improvement, but only up to 4,000 updates.
 

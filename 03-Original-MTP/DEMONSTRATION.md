@@ -6,7 +6,7 @@ This demonstration uses the released checkpoint of the **reference original MTP*
 
 ## Hypothesis
 
-Scoring the next three tokens under one shared distribution during the first 3,000 updates (weights 4:2:1, fading to next-token only) gives a better early representation. The decoder, execution and rates are unchanged, so throughput matches the baseline. Any time saving must come from reaching the target at fewer updates than the reference baseline on the same GPU.
+Scoring the next three tokens under one shared distribution during the first 3,000 updates (weights 4:2:1, fading to next-token only) gives a better early representation. The decoder, execution and rates are unchanged, so throughput matches the baseline. Like all our MTP runs, it uses NorMuon instead of the baseline's Muon. Any time saving must come from reaching the target at fewer updates than the reference baseline on the same GPU.
 
 **Result.** The target was **reached** at update 18,000 with **3.003684** in **10:33:21**. The reference baseline, on the same GPU, did not reach it within 18,310 updates.
 
@@ -93,7 +93,7 @@ These are base-model continuations, not answers from an instruction-tuned assist
 
 ## Failure case
 
-**The objective first hurts, and alone it saves little time.** While the auxiliary targets are active, the model's next-token CE is far worse than the baseline's, by up to 0.337899 at update 750. It only leads from update 3,000, then leads at every validation (by 0.010905 at update 18,000). Throughput is the same as the baseline's, so the gain in time is small: the target came at update 18,000, only 310 updates before the scheduled end, and 7 min 43 s before the baseline's endpoint. Temporary MTP makes the target reachable on this schedule, but it needs the faster execution of accelerated MTP to shorten training substantially.
+**The objective first hurts, and on its own it saves little time.** While the auxiliary targets are active, the model's next-token CE is far worse than the baseline's, by up to 0.337899 at update 750. It only leads from update 3,000, then leads at every validation (by 0.010905 at update 18,000). Throughput is the same as the baseline's, so the gain in time is small: the target came at update 18,000, only 310 updates before the scheduled end, and 7 min 43 s before the baseline's endpoint. Temporary MTP makes the target reachable on this schedule, but it needs the faster execution of accelerated MTP to shorten training substantially.
 
 **Sample failure.** Prompt 2 names Pisa as the capital of Italy and then loops on it. Prompt 3 gives a partially correct answer (chlorophyll) and then repeats itself.
 

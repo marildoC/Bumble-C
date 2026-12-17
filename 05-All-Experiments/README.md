@@ -4,7 +4,7 @@
 
 Master index of all **17 recorded runs**. Row 1 is the local 300 W baseline control; the remaining 16 runs are sorted by validation CE (lowest first). Click any run name for its code, curve, and detailed metrics.
 
-**Status.** Only the four **§** reference runs are Track C results. Every other row is an **exploratory run, not a Track C result**. These runs used code with the earlier course target (3.0081611946225166), schedules cut to a time budget of about six hours, power limits of 300–310 W and, in several cases, branches from shared parent checkpoints. None saved a first-crossing checkpoint under the current rule, and none reached 3.008244. They explain how the final recipes were chosen ([details](../README.md#which-results-count-for-track-c)).
+**Status.** Only the four **§** reference runs are Track C results. Every other row is an **exploratory run, not a Track C result**. These runs used code with the earlier course target (3.0081611946225166), power limits of 300–310 W, mostly schedules shortened to a time budget of about six hours (the reproduced baseline, the width-384 and the stride-4 runs used the full token budget) and, in several cases, branches from shared parent checkpoints. None saved a first-crossing checkpoint under the current rule, and none reached 3.008244. They explain how the final recipes were chosen ([details](../README.md#which-results-count-for-track-c)).
 
 | Run | Val CE ↓ | Wall time | Updates | Tokens | HellaSwag | PIQA | ARC-E | ARC-C |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
@@ -31,9 +31,9 @@ Master index of all **17 recorded runs**. Row 1 is the local 300 W baseline cont
 ## Key pairwise comparisons
 
 - **Same GPU, same schedule:** [Reference accelerated MTP](15-Reference-Accelerated-MTP-CE3.002041-7h39m/), [Reference original MTP](16-Reference-Original-MTP-CE3.003684-10h33m/), and [Reference baseline](17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) isolate the recipe on one RTX 3090 — both MTP runs beat the target; the baseline misses it.
-- **MTP objective alone:** [Reference original MTP](16-Reference-Original-MTP-CE3.003684-10h33m/) vs. [Reference baseline](17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) (full horizon, identical throughput) and [Original MTP](../03-Original-MTP/) vs. [Matched dense control](09-Matched-Dense-Control-CE3.093945-5h58m/) (short horizon, −0.0098 CE).
+- **MTP objective:** [Original MTP](../03-Original-MTP/) vs. [Matched dense control](09-Matched-Dense-Control-CE3.093945-5h58m/) isolates it (both NorMuon, short horizon, −0.0098 CE). [Reference original MTP](16-Reference-Original-MTP-CE3.003684-10h33m/) vs. [Reference baseline](17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) tests MTP together with NorMuon on the full horizon at identical throughput.
 - **Two fast recipes:** [Fast16](../04-Fast16/) vs. [Reference accelerated MTP](15-Reference-Accelerated-MTP-CE3.002041-7h39m/) (same schedule, peak LRs, and 350 W limit; different physical GPUs).
 - **Execution & LRs vs. baseline:** [Fast16](../04-Fast16/) vs. [Reference baseline](17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) (identical model, data order, schedule, stopping rule and 350 W limit; FP16 kernels + 2× LRs; different physical GPUs).
-- **6h-budget schedule tuning:** [Accelerated MTP · 72%](../02-Accelerated-MTP/) vs. [Accelerated MTP · 12k](04-Accelerated-MTP-12k-CE3.045745-5h32m/) (−0.0291 CE from the 72% stage and +250 updates).
+- **6h-budget schedule tuning:** [Accelerated MTP · 72%](../02-Accelerated-MTP/) vs. [Accelerated MTP · 12k](04-Accelerated-MTP-12k-CE3.045745-5h32m/) (−0.0291 CE from doubled peak rates, the 72% stage and +250 updates, changed together).
 - **Vocabulary scoring cost:** [Short dense](10-Short-Dense-CE3.101557-5h38m/) vs. [Early full vocabulary](11-Early-Full-Vocabulary-CE3.101658-5h50m/) (+11m 31s for negligible CE change).
 - **Narrow middle blocks:** [Width 384 · exchange](07-Width384-Context-Exchange-CE3.088946-7h13m/) vs. [Width 384 · n-grams](08-Width384-Ngram-CE3.090507-7h01m/) (forked at update 9,155).

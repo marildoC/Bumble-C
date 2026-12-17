@@ -254,5 +254,5 @@ GPU_ID=0 OUT_DIR=runs/new-control bash scripts/train.sh --track-c
 
 - **Validation metric:** Average natural-log next-token CE over `128 × 2,048` fixed full-vocabulary targets (`perplexity = exp(CE)`). Auxiliary MTP labels never inflate token counts. Sampled training losses are comparable only within matching objectives. An audit flagged **8,987 exact-matched targets (3.43%)** overlapping training data ([overlap_audit.json](overlap_audit.json)).
 - **Wall clock:** Includes process startup, compilation, scheduled validations, inherited prefix time, and checkpoint writes to the endpoint; excludes idle gaps and post-hoc benchmarks.
-- **Comparability:** All runs use a single seed (`1337`). Local exploratory runs used 300 W / 310 W limits and shorter horizons; the four reference runs standardize on 350 W and the 18,310-update schedule.
+- **Comparability:** All runs use a single seed (`1337`). Local exploratory runs used 300 W / 310 W limits and mostly shorter horizons; the four reference runs standardize on 350 W and the 18,310-update schedule.
 - **Zero-shot scoring:** HellaSwag (10,042) and ARC-Challenge (1,172) use length-normalized accuracy; PIQA (1,838) and ARC-Easy (2,376) use raw accuracy. Deltas are computed from unrounded values; paired analysis reflects evaluation variance for fixed checkpoints, not training-seed variance.

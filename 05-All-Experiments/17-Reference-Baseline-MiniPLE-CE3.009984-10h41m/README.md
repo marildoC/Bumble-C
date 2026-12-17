@@ -22,7 +22,7 @@ Primary timer (process launch → saved endpoint checkpoint) as shown; secondary
 
 **Course plots:** [CE vs consumed tokens](results/plots/ce-vs-tokens.png) · [CE vs elapsed time](results/plots/ce-vs-time.png) · [Training objectives by type and candidate count](results/plots/training-loss.png). Each plot marks the target and the schedule and data boundaries, overlays the reference baseline, and is drawn from `results/validation.csv` and `results/training.jsonl` by `resources/figures.py`.
 
-Ended `0.000475 CE` above the local 300 W [reproduced baseline](../../01-Baseline-MiniPLE/) (`3.009509` in `11:29:14`), running 48 minutes faster due to the 350 W power limit and GPU. Frozen evaluation reproduced trainer CE exactly ([evaluation](results/evaluation.json)).
+Ended `0.000475 CE` above the local 300 W [reproduced baseline](../../01-Baseline-MiniPLE/) (`3.009509` in `11:29:14`), running 48 minutes faster. The recipe is identical, so the difference reflects the GPU and its 350 W power limit. Frozen evaluation reproduced trainer CE exactly ([evaluation](results/evaluation.json)).
 
 | Vocabulary phase | Ref. baseline (350 W) | Local baseline (300 W) | Ratio |
 |:--|--:|--:|--:|

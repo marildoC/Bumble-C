@@ -15,7 +15,7 @@
 
 | Updates | Muon | AdamW | Vocabulary |
 |:--|--:|--:|:--|
-| 1–10,437 | Warm up → `0.001600` | Warm up → `0.001200` | 10,240 candidates |
+| 1–10,437 | 62-update warmup, then `0.001600` | 62-update warmup, then `0.001200` | 10,240 candidates |
 | 10,438–12,817 | `0.001600` | `0.001200` | 14,336 candidates |
 | 12,818–17,750 | Linear decay (stopped at ~0.10×) | Linear decay | Full 32,768 |
 
@@ -52,7 +52,7 @@ Initial compile took 113 s with zero recompilation stalls, zero loss-scale overf
 | ARC-Easy | 53.87% | +0.13 pp |
 | ARC-Challenge | 25.34% | +0.09 pp |
 
-Highest HellaSwag score across all Bumble-C models (`+1.14 pp` vs. local 300 W baseline; single-seed SEs 0.47–1.27 pp).
+Highest HellaSwag score across all Bumble-C models (`+1.14 pp` vs. local 300 W baseline), but only 0.34 pp above the next reference run, within one standard error (single-seed SEs 0.47–1.27 pp).
 
 [Validation CSV](results/validation.csv) · [Training events](results/training.jsonl) · [Target crossing](results/target.json) · [Benchmarks](results/benchmarks.json)
 

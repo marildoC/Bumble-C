@@ -39,7 +39,7 @@
   - **Correctness.** The repository tests (MiniPLE, both MTP objectives, FP16 handling, schedules) and the patch tests run on the GPU first.
   - **Pilots.** A 250-update pilot gates each full run (compile, sampled updates, one validation, one checkpoint write).
   - **Ablations.**
-    - Original MTP against the baseline isolates the training target (same execution and rates).
+    - Original MTP against the baseline tests the training target together with NorMuon (same execution and rates; the baseline uses Muon). The exploratory pair original MTP against its NorMuon single-token control isolates the objective.
     - Accelerated MTP against original MTP isolates FP16 execution plus doubled rates, changed together.
     - Fast16 against the baseline tests execution plus rates without MTP, on a different GPU.
 - **Stopping conditions and target checkpoint:** `--stop-on-target` writes `target.pt` and `partial_<update>.pt` at the first qualifying validation, then stops. A run that misses the target ends at update 18,310 and is scored and reported at `final_l3_mix.pt` as *not reached*.

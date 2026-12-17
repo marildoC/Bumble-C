@@ -4,7 +4,7 @@
 
 **Dense decoder · temporary MTP on reference schedule** · 146.5M parameters · RTX 3090 · 350 W limit
 
-> One of the four 350 W [reference runs](../../resources/reference-runs/) — isolates **temporary MTP alone** at baseline throughput and learning rates, reaching the `3.008244` target at update 18,000 (**3.003684 CE** in **10:33:21**).
+> One of the four 350 W [reference runs](../../resources/reference-runs/) — tests **temporary MTP with NorMuon** at baseline throughput and learning rates (the baseline uses Muon; the short-horizon [MTP vs. control pair](../09-Matched-Dense-Control-CE3.093945-5h58m/) isolates MTP), reaching the `3.008244` target at update 18,000 (**3.003684 CE** in **10:33:21**).
 
 ## Recipe
 

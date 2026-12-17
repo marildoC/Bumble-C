@@ -23,7 +23,7 @@ First FP16-accelerated MTP run at **baseline peak learning rates** (NorMuon `0.0
 | ARC-Easy | 52.10% | -1.73 pp |
 | ARC-Challenge | 24.40% | -2.05 pp |
 
-**Takeaway:** Completed 2,750 more updates than [Original MTP](../../03-Original-MTP/) in 14m 38s less wall time, lowering CE by `0.038362`. Raising peak LRs in [Accelerated MTP · 72%](../../02-Accelerated-MTP/) gained another `0.029115 CE`.
+**Takeaway:** Completed 2,750 more updates than [Original MTP](../../03-Original-MTP/) in 14m 38s less wall time, lowering CE by `0.038362`. [Accelerated MTP · 72%](../../02-Accelerated-MTP/) gained another `0.029115 CE` by doubling the peak rates, adding the 72% stage and 250 more updates together.
 
 ---
 

@@ -20,7 +20,7 @@ Uses NorMuon for hidden matrices, 10,240 sampled candidates through update 6,500
 
 ![Validation CE over training time](results/learning.png)
 
-Beat the [matched single-token control](../05-All-Experiments/09-Matched-Dense-Control-CE3.093945-5h58m/) by **`0.009838 CE`** at identical horizon and token count, leading at every validation from update 3,000 onward while also improving HellaSwag, ARC-Easy, and ARC-Challenge.
+Beat the [matched single-token control](../05-All-Experiments/09-Matched-Dense-Control-CE3.093945-5h58m/) by **`0.009838 CE`** at identical horizon and token count, leading at every validation from update 3,000 onward. It also scored slightly higher on HellaSwag, ARC-Easy and ARC-Challenge, by margins within the standard errors. Both runs use NorMuon, so this pair isolates the MTP objective.
 
 ## Zero-shot evaluation
 

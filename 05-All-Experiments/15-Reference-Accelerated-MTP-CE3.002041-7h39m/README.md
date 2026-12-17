@@ -4,7 +4,7 @@
 
 **Dense decoder · temporary MTP + FP16 execution on reference schedule** · 146.5M parameters · RTX 3090 · 350 W limit
 
-> One of the four 350 W [reference runs](../../resources/reference-runs/) — **lowest validation CE (`3.002041`)** across all Bumble-C models, reaching the `3.008244` target 810 updates early in **7:39:53**.
+> One of the four 350 W [reference runs](../../resources/reference-runs/) — **lowest validation CE (`3.002041`)** across all Bumble-C models (0.0001 below Fast16, within noise), reaching the `3.008244` target 810 updates early in **7:39:53**.
 
 ## Recipe
 

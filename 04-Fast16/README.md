@@ -27,6 +27,8 @@
 
 ![Validation CE over training time](results/learning.png)
 
+**Course plots:** [CE vs consumed tokens](results/plots/ce-vs-tokens.png) · [CE vs elapsed time](results/plots/ce-vs-time.png) · [Training objectives by candidate count](results/plots/training-loss.png). They use the same format as the other reference runs, mark the target and the schedule and data boundaries, and overlay the reference baseline, which ran on a different RTX 3090. They are drawn from `results/validation.csv` and `results/training.jsonl` by `resources/figures.py`.
+
 Reached `3.008384` at update 17,500 and crossed the target at update 17,750 (`3.002137`), finishing 22m 47s ahead of [Reference accelerated MTP](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/) (on a separate RTX 3090). Frozen evaluation reproduced the trainer's CE exactly ([evaluation](results/evaluation.json)).
 
 | Vocabulary phase | Fast16 (350 W) | Local baseline (300 W) | Speedup |
@@ -74,7 +76,7 @@ Also set `TORCHINDUCTOR_COMPILE_THREADS=8` and `OMP_NUM_THREADS=4`. Run CPU unit
 
 ## Development records & plots
 
-Full development history (including early pilots, profiling, and ablations) is preserved in [LEDGER.md](LEDGER.md) (3B run = row 87, eval = row 88) and [CHANGELOG.md](CHANGELOG.md). Additional raw artifacts: [metrics.jsonl](results/metrics.jsonl), [result.json](results/result.json), [data-verify.json](results/data-verify.json), [EVAL_REPORT.md](results/evaluation-suite/EVAL_REPORT.md), and [five diagnostic plots](results/plots/) (`val-ce-vs-tokens`, `val-ce-vs-time`, `train-loss-by-width`, `throughput-and-stability`, `track-c-progression`).
+Full development history (including early pilots, profiling, and ablations) is preserved in [LEDGER.md](LEDGER.md) (3B run = row 87, eval = row 88) and [CHANGELOG.md](CHANGELOG.md). Additional raw artifacts: [metrics.jsonl](results/metrics.jsonl), [result.json](results/result.json), [data-verify.json](results/data-verify.json), [EVAL_REPORT.md](results/evaluation-suite/EVAL_REPORT.md), and [five diagnostic plots from the development report](results/plots/) (`val-ce-vs-tokens`, `val-ce-vs-time`, `train-loss-by-width`, `throughput-and-stability`, `track-c-progression`), which compare Fast16 with the supplied assignment run.
 
 ---
 

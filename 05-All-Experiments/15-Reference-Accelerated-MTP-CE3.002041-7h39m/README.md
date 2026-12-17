@@ -18,6 +18,8 @@ Applies the [accelerated MTP](../../02-Accelerated-MTP/) decoder, FP16 range-sca
 
 ![Validation CE over training time](results/learning.png)
 
+**Course plots:** [CE vs consumed tokens](results/plots/ce-vs-tokens.png) · [CE vs elapsed time](results/plots/ce-vs-time.png) · [Training objectives by type and candidate count](results/plots/training-loss.png). Each plot marks the target and the schedule and data boundaries, overlays the reference baseline, and is drawn from `results/validation.csv` and `results/training.jsonl` by `resources/figures.py`.
+
 Crossed the target at update 17,500 (up from `3.010061` at 17,250) and led the [reference baseline](../17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) at every validation from update 3,000 onward (`−0.024569 CE` at 17,500). Frozen evaluation reproduced trainer CE exactly ([evaluation](results/evaluation.json)).
 
 | Vocabulary phase | Ref. accelerated MTP | Ref. baseline (same GPU) | Speedup |

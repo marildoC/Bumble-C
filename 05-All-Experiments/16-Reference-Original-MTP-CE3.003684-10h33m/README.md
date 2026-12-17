@@ -18,6 +18,8 @@ Applies the [original MTP](../../03-Original-MTP/) recipe (BF16 execution, NorMu
 
 ![Validation CE over training time](results/learning.png)
 
+**Course plots:** [CE vs consumed tokens](results/plots/ce-vs-tokens.png) · [CE vs elapsed time](results/plots/ce-vs-time.png) · [Training objectives by type and candidate count](results/plots/training-loss.png). Each plot marks the target and the schedule and data boundaries, overlays the reference baseline, and is drawn from `results/validation.csv` and `results/training.jsonl` by `resources/figures.py`.
+
 Crossed the target 310 updates early (up from `3.009226` at 17,750). After trailing while auxiliary targets were active, it led the [reference baseline](../17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) at every validation from update 3,000 onward (`−0.010905 CE` at 18,000) at identical throughput. Frozen evaluation reproduced trainer CE exactly ([evaluation](results/evaluation.json)).
 
 | Vocabulary phase | Ref. original MTP | Ref. baseline (same GPU) | Ratio |

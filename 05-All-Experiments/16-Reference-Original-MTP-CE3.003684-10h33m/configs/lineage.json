@@ -1,0 +1,12 @@
+[
+  {
+    "revision": "0f486f830212c91d18d0509df7aaa014ee5eb0e5",
+    "patch_sha256": "a402ea51daa8ab71dd26b0f56adf8136d6a70a969483943ebb3850854f306f29",
+    "from_update": 0,
+    "through_update": 18000,
+    "segment": "6adf4046308849faa6b7100da7f3a101",
+    "source": "src",
+    "seconds": 38000.949555412,
+    "clock": "checkpoint save"
+  }
+]

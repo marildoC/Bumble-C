@@ -1,0 +1,40 @@
+{
+  "target_val_loss": 3.0082439556717873,
+  "reached": true,
+  "qualifying_eval": {
+    "step": 17500,
+    "tokens": 2867200000,
+    "consumed_tokens": 2867200000,
+    "ce": 3.002040632069111,
+    "seconds": 27590.577600523
+  },
+  "preceding_eval": {
+    "step": 17250,
+    "tokens": 2826240000,
+    "consumed_tokens": 2826240000,
+    "ce": 3.0100613683462143,
+    "seconds": 27157.720484842
+  },
+  "last_scheduled_eval": {
+    "step": 17500,
+    "tokens": 2867200000,
+    "consumed_tokens": 2867200000,
+    "ce": 3.002040632069111,
+    "seconds": 27590.577600523
+  },
+  "primary_wall_s": 27593.496249393,
+  "secondary_wall_s": 27588.339794706,
+  "evaluated_checkpoint": "target.pt",
+  "checkpoint_sha256": "9bd22b0dcd5df201d3b2ce41062ecedf2b2dc8b67bac4b93f20bbed0cc744b80",
+  "checkpoint_bytes": 1407762096,
+  "memory": {
+    "peak_allocated_gib": 19.7052640914917,
+    "peak_reserved_gib": 19.751953125
+  },
+  "median_steady_tokens_per_second": {
+    "10240": 110712.12791949773,
+    "14336": 107512.50549445773,
+    "32768": 96033.79599123477
+  },
+  "scheduled_validations": 70
+}

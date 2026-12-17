@@ -1,0 +1,32 @@
+test_fp16_decoder_through_both_objective_changes (test_acceleration.AccelerationTests.test_fp16_decoder_through_both_objective_changes) ... ok
+test_fp16_square_and_gradients_match_fp32 (test_acceleration.AccelerationTests.test_fp16_square_and_gradients_match_fp32) ... ok
+test_fp16_square_and_vocabulary_head_on_cuda (test_acceleration.AccelerationTests.test_fp16_square_and_vocabulary_head_on_cuda) ... /root/bumble/02-Accelerated-MTP/src/range_mlp.py:358: UserWarning: Attempting to run cuBLAS, but there was no current CUDA context! Attempting to set the primary context... (Triggered internally at /pytorch/aten/src/ATen/cuda/CublasHandlePool.cpp:179.)
+  dw2 = (dy.T @ u).float() * 16.
+ok
+test_sampled_and_full_head_on_cpu (test_acceleration.AccelerationTests.test_sampled_and_full_head_on_cpu) ... ok
+test_scaled_mlp_matches_fp32_and_preserves_power_of_two_scaling (test_acceleration.AccelerationTests.test_scaled_mlp_matches_fp32_and_preserves_power_of_two_scaling) ... ok
+test_small_gradient_survives_accumulation_into_master_weights (test_acceleration.AccelerationTests.test_small_gradient_survives_accumulation_into_master_weights) ... ok
+test_chunked_loss_matches_next_token_cross_entropy (test_baseline.BaselineTests.test_chunked_loss_matches_next_token_cross_entropy) ... ok
+test_future_tokens_cannot_change_prefix_logits (test_baseline.BaselineTests.test_future_tokens_cannot_change_prefix_logits) ... ok
+test_sampled_loss_uses_candidate_positions (test_baseline.BaselineTests.test_sampled_loss_uses_candidate_positions) ... ok
+test_auxiliary_weights_fade_in_order (test_mtp.AcceleratedMTPTests.test_auxiliary_weights_fade_in_order) ... ok
+test_decoder_gradients_and_ordinary_evaluation (test_mtp.AcceleratedMTPTests.test_decoder_gradients_and_ordinary_evaluation) ... ok
+test_sparse_loss_and_gradients_respect_document_and_row_boundaries (test_mtp.AcceleratedMTPTests.test_sparse_loss_and_gradients_respect_document_and_row_boundaries) ... ok
+test_auxiliary_weights_fade_in_order (test_mtp.OriginalMTPTests.test_auxiliary_weights_fade_in_order) ... ok
+test_decoder_gradients_and_ordinary_evaluation (test_mtp.OriginalMTPTests.test_decoder_gradients_and_ordinary_evaluation) ... ok
+test_sparse_loss_and_gradients_respect_document_and_row_boundaries (test_mtp.OriginalMTPTests.test_sparse_loss_and_gradients_respect_document_and_row_boundaries) ... ok
+test_checkpoint_digest_catches_same_size_corruption (test_resources.ResourceTests.test_checkpoint_digest_catches_same_size_corruption) ... ok
+test_cli_selects_accelerated_after_manifest_reordering (test_resources.ResourceTests.test_cli_selects_accelerated_after_manifest_reordering) ... ok
+test_layout_install_preserves_existing_files (test_resources.ResourceTests.test_layout_install_preserves_existing_files) ... ok
+test_missing_duplicate_and_unknown_folders_are_rejected (test_resources.ResourceTests.test_missing_duplicate_and_unknown_folders_are_rejected) ... ok
+test_release_keys_match_published_checkpoints (test_resources.ResourceTests.test_release_keys_match_published_checkpoints) ... ok
+test_interrupted_save_preserves_previous_checkpoint (test_schedule.ScheduleTests.test_interrupted_save_preserves_previous_checkpoint) ... ok
+test_optimizer_resume_on_cpu (test_schedule.ScheduleTests.test_optimizer_resume_on_cpu) ... ok
+test_optimizer_resume_on_cuda (test_schedule.ScheduleTests.test_optimizer_resume_on_cuda) ... ok
+test_rates_and_vocabulary_for_both_horizons (test_schedule.ScheduleTests.test_rates_and_vocabulary_for_both_horizons) ... ok
+test_resume_rejects_changed_cooldown (test_schedule.ScheduleTests.test_resume_rejects_changed_cooldown) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 6.611s
+
+OK

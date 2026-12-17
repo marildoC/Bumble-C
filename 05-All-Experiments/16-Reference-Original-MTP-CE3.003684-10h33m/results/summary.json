@@ -1,0 +1,21 @@
+{
+  "model": "Reference original MTP",
+  "ce": 3.0036836862564087,
+  "perplexity": 20.159662182783734,
+  "time": "10:33:21",
+  "seconds": 38000.9496,
+  "updates": 18000,
+  "processed_tokens": 2949120000,
+  "logical_tokens": 2949120000,
+  "parameters": 146496016,
+  "HellaSwag": 33.11093407687712,
+  "PIQA": 64.90750816104462,
+  "ARC-Easy": 54.04040404040404,
+  "ARC-Challenge": 25.25597269624573,
+  "status": "target stop",
+  "revision": "0f486f830212c91d18d0509df7aaa014ee5eb0e5",
+  "run_id": "5f0f3fe0960a47bdb9b8d5b01bfa79b1",
+  "checkpoint_sha256": "5d5501c720c566e7ba16fdd2e5709f50ceb5b3149d0cb93f1f5a6bce546716ca",
+  "folder": "05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m",
+  "run": "matched_original-mtp"
+}

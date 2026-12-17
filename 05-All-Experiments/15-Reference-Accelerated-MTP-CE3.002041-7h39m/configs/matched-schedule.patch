@@ -1,0 +1,185 @@
+diff -ruN orig/accelerated-mtp/future_run.py work/accelerated-mtp/future_run.py
+--- orig/accelerated-mtp/future_run.py	2026-12-15 08:43:11.228624570 +0100
++++ work/accelerated-mtp/future_run.py	2026-12-15 12:44:03.881144311 +0100
+@@ -63,6 +63,30 @@
+ class FutureRun:
+     def __init__(self, args, meter, data, meta):
+         self.candidate = args.future_supervision == "candidate"
++        self.matched = bool(getattr(args, "matched_schedule", False))
++        if self.matched:
++            # Reference schedule: train.py keeps its own horizon and cooldown. No preflight
++            # receipt, paired window, learning gate or clock budget applies. The accelerator
++            # keeps its clipping and numerical-health stops, part of the method itself.
++            self.horizon = self.cooldown = None
++            self.joint = self.fork_lock = None
++            self.meter, self.data = meter, data
++            self.reference_sha = self.reference = None
++            self.window = False
++            self.accelerated = bool(getattr(args, "accelerator", None))
++            self.paired = False
++            self.consecutive_clips = self.peak_clips = self.gate_warnings = 0
++            self.health = {}
++            self.health_stop = False
++            self.preflight_sha = None
++            self.rates = {}
++            self.journal = (meter.out/"segments"/meter.segment/"training-exposures.tsv").open("x", buffering=1)
++            self.update = 0
++            self.second = self.third = 0
++            self.gate_stop = False
++            self.prior5750 = None
++            self.window_first = None
++            return
+         self.horizon = args.dense_endpoint
+         self.joint = getattr(args, "joint_study", None)
+         self.fork_lock = None
+@@ -198,7 +222,7 @@
+         ratios = self.health["late_gate_ratios"]
+         # Healthy late projection medians were 14–27, the damaged update
+         # 3000 exceeded 490. Require persistence across evaluations.
+-        warning = done >= 3000 and (max(ratios) > 1.5 or self.health.get("projection_rms", 0.) > 128.)
++        warning = done >= 3000 and (max(ratios) > 1.5 or (not self.matched and self.health.get("projection_rms", 0.) > 128.))
+         self.gate_warnings = self.gate_warnings + 1 if warning else 0
+         stop = (self.gate_warnings >= 2 or self.peak_clips >= 10 or
+                 (done >= 3000 and self.health["feature_share"] > .5))
+@@ -214,6 +238,8 @@
+             self.health_stop = True
+             self.gate_stop = True
+             return True
++        if self.matched:
++            return False
+         if self.paired and done == 4000:
+             self.window_first = val_loss
+         if self.paired and done == 4250:
+diff -ruN orig/accelerated-mtp/scripts/track_c_launch.py work/accelerated-mtp/scripts/track_c_launch.py
+--- orig/accelerated-mtp/scripts/track_c_launch.py	2026-12-15 08:43:11.231624570 +0100
++++ work/accelerated-mtp/scripts/track_c_launch.py	2026-12-15 12:44:03.879144326 +0100
+@@ -136,7 +136,8 @@
+         env["MINIPLE_LAUNCH_NS"] = str(start)
+         rc = 1
+         try:
+-            if "--future-supervision" in command:
++            # The matched schedule has no study clock: the run ends at its target or endpoint.
++            if "--future-supervision" in command and "--matched-schedule" not in command:
+                 from track_c import FUTURE_LIMIT_SECONDS, MTP_RUNTIME, future_prefix_seconds
+                 mode = command[command.index("--future-supervision")+1]
+                 prior = future_prefix_seconds(out, mode, "--range-scaled-mlp" in command)
+diff -ruN orig/accelerated-mtp/track_c.py work/accelerated-mtp/track_c.py
+--- orig/accelerated-mtp/track_c.py	2026-12-15 08:43:11.231624570 +0100
++++ work/accelerated-mtp/track_c.py	2026-12-15 12:44:03.879144326 +0100
+@@ -5,7 +5,8 @@
+ from pathlib import Path
+ import tempfile
+ 
+-TARGET = 3.0081611946225166
++# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
++TARGET = 3.0082439556717873
+ GRID = 40_960_000
+ CAP = 2_999_910_400
+ EVAL_BATCH = 20
+diff -ruN orig/accelerated-mtp/train.py work/accelerated-mtp/train.py
+--- orig/accelerated-mtp/train.py	2026-12-15 08:43:11.231624570 +0100
++++ work/accelerated-mtp/train.py	2026-12-15 12:44:03.883144297 +0100
+@@ -239,6 +239,11 @@
+     p.add_argument("--dense-endpoint", type=int, choices=(5500, 8750, *range(9250, 12501, 250)),
+                    help="Preflight-locked endpoint for the future-supervision comparison")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
++    p.add_argument("--matched-schedule", action="store_true",
++                   help="Run the future-supervision candidate on the reference schedule: linear decay "
++                        "from the corpus cooldown to update 18,310, no preflight, gate or clock budget")
++    p.add_argument("--stop-on-target", action="store_true",
++                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
+     return p.parse_args()
+ 
+ 
+@@ -520,7 +525,13 @@
+         raise ValueError("--short-dense requires an instrumented NorMuon continuation")
+     if args.short_dense and args.stop_after_update not in (None, tc.SHORT_END):
+         raise ValueError("Short dense training has a fixed optimization endpoint")
+-    if bool(args.future_supervision) != bool(args.dense_endpoint):
++    if args.stop_on_target and not args.track_c:
++        raise ValueError("--stop-on-target needs the instrumented --track-c run")
++    if args.matched_schedule:
++        if (args.future_supervision != "candidate" or args.dense_endpoint or args.short_dense
++                or args.branch_from or args.joint_study):
++            raise ValueError("--matched-schedule runs the future-supervision candidate from scratch")
++    elif bool(args.future_supervision) != bool(args.dense_endpoint):
+         raise ValueError("Future supervision requires its locked dense endpoint")
+     cool72 = args.joint_study == "cool72"
+     if cool72:
+@@ -533,7 +544,11 @@
+     if args.accelerator is not None:
+         if args.accelerator not in tc.ACCEL_PROFILES:
+             raise ValueError(f"Unknown accelerator profile: {args.accelerator}")
+-        if (not args.range_scaled_mlp or (args.branch_from and not args.joint_study)
++        if args.matched_schedule:
++            if (not args.range_scaled_mlp or args.compile_mode != "max-autotune-no-cudagraphs"
++                    or args.grad_clip != 1.):
++                raise ValueError("Accelerator profiles require the compiled range-scaled MTP recipe")
++        elif (not args.range_scaled_mlp or (args.branch_from and not args.joint_study)
+                 or (args.stop_after_update is not None and args.joint_study != "extend")
+                 or not args.dense_endpoint or (args.dense_endpoint < 9250 and not args.joint_study)
+                 or args.compile_mode != "max-autotune-no-cudagraphs" or args.grad_clip != 1.):
+@@ -759,12 +774,15 @@
+         raise ValueError("Track C needs the exact token cap and at most one grid crossing per update")
+     lr_horizon = tc.SHORT_END if args.short_dense else total_steps
+     lr_decay_start = tc.SHORT_START if args.short_dense else stage1_steps
+-    if future:
++    if future and not args.matched_schedule:
+         lr_horizon, lr_decay_start = future.horizon, future.cooldown
++    if future:
+         if (mix_start_steps, stage1_steps, total_steps) != (9155, 12817, 18310):
+             raise ValueError("Corpus stage boundaries must follow the original schedule")
+         schedule.update(future_supervision=args.future_supervision, auxiliary_ends=3000 if future.candidate else 0,
+-                        gate_reference_sha256=future.reference_sha, clock_limit_seconds=tc.MTP_RUNTIME if args.accelerator else fs.LIMIT_SECONDS)
++                        gate_reference_sha256=future.reference_sha,
++                        clock_limit_seconds=None if args.matched_schedule else
++                        tc.MTP_RUNTIME if args.accelerator else fs.LIMIT_SECONDS)
+     if args.joint_study:
+         schedule.update(joint_study=args.joint_study, clock_limit_seconds=joint.LIMIT[args.joint_study])
+     if cool72:
+@@ -777,7 +795,8 @@
+     full_start = lr_decay_start if args.full_softmax_at_decay else None
+     if args.short_dense or future:
+         schedule.update(optimization_steps=lr_horizon, cooldown_start=lr_decay_start,
+-                        cooldown_shape="1-sqrt(progress)", full_head_start=full_start)
++                        cooldown_shape="linear" if args.matched_schedule else "1-sqrt(progress)",
++                        full_head_start=full_start)
+         print(f"Optimization cooldown and full head: updates {lr_decay_start+1}–{lr_horizon}; original corpus boundaries retained.")
+     print(f"effective tokens/update: {tokens_per_step:,}")
+     print(
+@@ -909,6 +928,8 @@
+         if args.short_dense and (meter.first or (meter.out / "target.pt").exists()):
+             raise ValueError("A qualifying save already exists")
+         limit_seconds = schedule["clock_limit_seconds"] if future else tc.SHORT_LIMIT_SECONDS
++        if args.matched_schedule:
++            limit_seconds = math.inf
+         inherited = (tc.future_prefix_seconds(meter.out, args.future_supervision, args.range_scaled_mlp)
+                      if future else tc.SHORT_PREFIX_SECONDS)
+         if args.range_scaled_mlp:
+@@ -993,7 +1014,7 @@
+         active_loader = stage1_loader if step < mix_start_steps else decay_l3_loader
+ 
+         lr = scheduled_learning_rate(optimizer, args.lr, step, lr_horizon, lr_decay_start,
+-                                     warmup_steps, bool(args.short_dense or future),
++                                     warmup_steps, bool(args.short_dense or (future and not args.matched_schedule)),
+                                      schedule.get("lr_multiplier", 1.))
+         optimizer.record_diagnostics = (step + 1) % args.log_interval == 0 or step == start_step
+ 
+@@ -1186,6 +1207,8 @@
+         if (args.short_dense or future) and evaluate_now:
+             if future and future.gate(done, val_loss, raw_model, device, dtype):
+                 finish_reason = "numerical_health" if future.health_stop else "learning_futility"
++            elif target_now and args.stop_on_target:
++                finish_reason = "target"
+             elif goal_now:
+                 finish_reason = "research_goal"
+             elif args.joint_study in ("extend", "cool72") and future.gate_warnings and done < stop_step:
+@@ -1193,6 +1216,8 @@
+                 finish_reason = "projection_review"
+             elif target_now and not future:
+                 finish_reason = "target"
++            elif done < stop_step and args.matched_schedule:
++                pass  # No clock budget on the reference schedule.
+             elif done < stop_step:
+                 # The cold first update is already charged. Forecast the next grid
+                 # from warm whole-update windows and allow for evaluation and publication.

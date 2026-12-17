@@ -75,7 +75,7 @@ def main():
     manifests = list(ROOT.glob("0[1-4]-*/configs/source.json"))
     manifests += list((ROOT / "05-All-Experiments").glob("*/configs/source.json"))
     manifests += list((HERE / "prefixes").glob("*/configs/source.json"))
-    require(len(manifests) == 17, "source snapshots")
+    require(len(manifests) == 20, "source snapshots")
     for path in manifests:
         for name, expected in read(path)["published_files"].items():
             file = path.parent.parent / "src" / name
@@ -84,7 +84,7 @@ def main():
                 ast.parse(file.read_text(encoding="utf-8"), str(file))
     with (ROOT / "05-All-Experiments/results.csv").open(encoding="utf-8") as f:
         runs = list(csv.DictReader(f))
-    require(len({r["folder"] for r in runs}) == len(runs) == 14, "experiment count")
+    require(len({r["folder"] for r in runs}) == len(runs) == 17, "experiment count")
     revisions, counts, scored = zip(*(verify_run(row) for row in runs))
     require(all(rev == revisions[0] for rev in revisions), "benchmark revisions")
     models = index_models(read(HERE / "models.json"))

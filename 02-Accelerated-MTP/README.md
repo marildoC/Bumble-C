@@ -1,6 +1,6 @@
 # Accelerated MTP · 72%
 
-[Project](../) · [All experiments](../05-All-Experiments/) · [Model](src/model.py) · [Trainer](src/train.py) · [Config](configs/training.json)
+[Project](../) · [All experiments](../05-All-Experiments/) · [Model](src/model.py) · [Trainer](src/train.py) · [Config](configs/training.json) · [Ledger](LEDGER.md) · [Demonstration](DEMONSTRATION.md)
 
 **Dense decoder · temporary MTP + FP16 execution** · 146.5M parameters · RTX 3090 · 310 W limit
 

@@ -16,6 +16,8 @@ Applies the [accelerated MTP](../../02-Accelerated-MTP/) decoder, FP16 range-sca
 |--:|--:|--:|--:|--:|
 | **3.002041** | 20.127 | 7:39:53 | 17,500 | 2.87B |
 
+Primary timer (process launch → saved target checkpoint) as shown; secondary timer (training start → same checkpoint) `7:39:48`. Parameters: `146,496,016` total, trainable, active per token and deployed. MTP adds no parameters. Single seed (1337), development-set result on the public validation set.
+
 ![Validation CE over training time](results/learning.png)
 
 **Course plots:** [CE vs consumed tokens](results/plots/ce-vs-tokens.png) · [CE vs elapsed time](results/plots/ce-vs-time.png) · [Training objectives by type and candidate count](results/plots/training-loss.png). Each plot marks the target and the schedule and data boundaries, overlays the reference baseline, and is drawn from `results/validation.csv` and `results/training.jsonl` by `resources/figures.py`.
@@ -45,5 +47,5 @@ Matched or beat the reference baseline on all four tasks (highest PIQA in Bumble
 
 ---
 
-**Records:** [Source (`55c0438047`)](src/) + [patch](configs/matched-schedule.patch) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Reproduction guide](../../resources/)  
+**Records:** [Source (`55c0438047`)](src/) + [patch](configs/matched-schedule.patch) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Reproduce this run](../../resources/README.md#reproduce-the-reference-runs)  
 **Checkpoint:** [Download `reference-accelerated-mtp-17500.pt`](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/reference-accelerated-mtp-17500.pt) · [Load & verify](checkpoints/)

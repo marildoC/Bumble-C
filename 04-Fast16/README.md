@@ -25,6 +25,8 @@
 |--:|--:|--:|--:|--:|
 | **3.002137** | 20.129 | **7:17:06** | 17,750 | 2.91B |
 
+Primary timer (process launch → saved target checkpoint) as shown; secondary timer (training start → same checkpoint) `7:17:01`. Parameters: `146,496,016` total, trainable, active per token and deployed. Single seed (1337), development-set result on the public validation set.
+
 ![Validation CE over training time](results/learning.png)
 
 **Course plots:** [CE vs consumed tokens](results/plots/ce-vs-tokens.png) · [CE vs elapsed time](results/plots/ce-vs-time.png) · [Training objectives by candidate count](results/plots/training-loss.png). They use the same format as the other reference runs, mark the target and the schedule and data boundaries, and overlay the reference baseline, which ran on a different RTX 3090. They are drawn from `results/validation.csv` and `results/training.jsonl` by `resources/figures.py`.
@@ -82,5 +84,5 @@ Full development history (including early pilots, profiling, and ablations) is p
 
 ---
 
-**Records:** [Source (`71b8f19859`)](src/) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Reproduction guide](../resources/)  
+**Records:** [Source (`71b8f19859`)](src/) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Reproduce this run](../resources/README.md#reproduce-the-reference-runs)  
 **Checkpoint:** [Download `fast16-17750.pt`](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/fast16-17750.pt) · [Load & verify](checkpoints/)

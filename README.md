@@ -75,6 +75,20 @@ The runs in this section are **exploratory, not Track C results** ([why](#which-
 - **Sparse token sharing (`stride 4`):** Cut wall time by 34.9% at equal tokens, but even with a dense final phase left a +0.140 CE gap ([stride 4](05-All-Experiments/12-Middle-Stride4-CE3.149637-7h28m/)).
 - **Earlier full-vocabulary scoring:** Switching from sampled to exact scoring 3,000 updates earlier added 11m 31s with virtually identical CE ([early full vocab](05-All-Experiments/11-Early-Full-Vocabulary-CE3.101658-5h50m/)).
 
+<details>
+<summary><strong>Track C accounting for the four reference runs</strong></summary>
+
+| Run | Parameters (total = trainable = active = deployed) | Consumed tokens | Primary timer (launch → saved checkpoint) | Secondary timer (training start → same checkpoint) | Peak VRAM alloc / reserved |
+|:--|--:|--:|--:|--:|--:|
+| Fast16 | 146,496,016 | 2,908,160,000 | 7:17:06 | 7:17:01 | 19.73 / 20.29 GiB |
+| Reference accelerated MTP | 146,496,016 | 2,867,200,000 | 7:39:53 | 7:39:48 | 19.71 / 19.75 GiB |
+| Reference original MTP | 146,496,016 | 2,949,120,000 | 10:33:21 | 10:33:15 | 19.25 / 20.41 GiB |
+| Reference baseline (endpoint) | 146,496,016 | 2,999,910,400 | 10:41:04 | 10:40:58 | 19.24 / 20.15 GiB |
+
+MTP adds no parameters. Its 489,707,143 second-token and 244,361,269 third-token targets are extra supervision on the same positions and are not counted as tokens. All results come from **one seed (1337)** and are **development-set results** on the public validation set; no instructor-held-out test set was available. Each run's `results/result.json` follows the course template.
+
+</details>
+
 See the full 17-run comparison table and pairwise takeaways in [05-All-Experiments/](05-All-Experiments/) or download [results.csv](05-All-Experiments/results.csv).
 
 ## Repository map & quick start

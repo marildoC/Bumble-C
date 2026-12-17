@@ -16,6 +16,8 @@ Unchanged MiniPLE architecture, data order, BF16 execution, Muon (`0.0008`) / Ad
 |--:|--:|--:|--:|--:|
 | **3.009984** | 20.287 | 10:41:04 | 18,310 | 3.00B |
 
+Primary timer (process launch → saved endpoint checkpoint) as shown; secondary timer (training start → same checkpoint) `10:40:58`. Parameters: `146,496,016` total, trainable, active per token and deployed. Single seed (1337), development-set result on the public validation set.
+
 ![Validation CE over training time](results/learning.png)
 
 **Course plots:** [CE vs consumed tokens](results/plots/ce-vs-tokens.png) · [CE vs elapsed time](results/plots/ce-vs-time.png) · [Training objectives by type and candidate count](results/plots/training-loss.png). Each plot marks the target and the schedule and data boundaries, overlays the reference baseline, and is drawn from `results/validation.csv` and `results/training.jsonl` by `resources/figures.py`.
@@ -45,5 +47,5 @@ Comparison against the identical-recipe local 300 W baseline illustrates run-to-
 
 ---
 
-**Records:** [Source (`ee247630da`)](src/) + [patch](configs/matched-schedule.patch) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Reproduction guide](../../resources/)  
+**Records:** [Source (`ee247630da`)](src/) + [patch](configs/matched-schedule.patch) · [Execution](configs/execution.json) · [Lineage](configs/lineage.json) · [Integrity](configs/source.json) · [Reproduce this run](../../resources/README.md#reproduce-the-reference-runs)  
 **Checkpoint:** [Download `reference-baseline-miniple-18310.pt`](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/reference-baseline-miniple-18310.pt) · [Load & verify](checkpoints/)

@@ -80,37 +80,31 @@ python -m unittest discover -s tests -v             # MiniPLE, both MTP objectiv
 (cd 04-Fast16/src && python -m unittest discover -s tests)   # Fast16 kernels and heads (CPU)
 ```
 
-**Train a reference run** (example: reference accelerated MTP; the others differ only in folder and arguments):
+**Data, environment, training, evaluation and inference.** The [reproduction guide](resources/README.md#reproduce-the-reference-runs) gives the exact commands for all four reference runs. On 17 December 2026 we checked on CPU that the course's prepared corpus works with every run's own code. The checks were the download and checksums, `prepare_layout.py`, `train.py --validate-data-only` for all four runs, and the launcher's corpus `freeze` and `verify` for the three suite runs. The GPU steps are the recorded commands of the runs.
 
 ```bash
+REPO="$PWD"; DATA="$REPO/data/ultrafineweb_3b"
+git clone https://github.com/spindro/miniple-challenge.git ../miniple-challenge
+python3 ../miniple-challenge/scripts/download_data.py --data-dir "$DATA"
+(cd "$DATA" && sha256sum --check "$REPO/resources/data.sha256")
 model=05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m
-python resources/prepare_layout.py "$model"          # installs the frozen validation set and tokenizer into src/
-cd "$model/src"
-bash scripts/install.sh && source .venv/bin/activate
-python prepare_data.py --out-dir data/ultrafineweb_3b  # or the course download; then check the SHA-256s below
-python scripts/track_c_launch.py freeze data/ultrafineweb_3b
-python -u train.py --data-dir data/ultrafineweb_3b --validate-data-only
-export CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=4 TORCHINDUCTOR_COMPILE_THREADS=4
-python scripts/track_c_launch.py launch data/ultrafineweb_3b --out runs/reference -- \
-  python -u train.py --data-dir data/ultrafineweb_3b --out-dir runs/reference \
+python3 resources/prepare_layout.py "$model"
+cd "$model/src" && bash scripts/install.sh && source .venv/bin/activate
+CUDA_VISIBLE_DEVICES="" python -u train.py --data-dir "$DATA" --validate-data-only
+python scripts/track_c_launch.py freeze "$DATA"
+export CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=4 TORCHINDUCTOR_COMPILE_THREADS=4 PYTHONUNBUFFERED=1
+OUT="$REPO/runs/reference-accelerated" && mkdir -p "$OUT"
+python scripts/track_c_launch.py launch "$DATA" --out "$OUT" -- \
+  python -u train.py --data-dir "$DATA" --out-dir "$OUT" \
   --stage1-tokens 2100000000 --decay-tokens 900000000 --mix-start-tokens 1500000000 \
-  --micro-batch 20 --grad-accum 4 --seq-len 2048 --lr 0.0012 --muon-lr 0.0016 \
-  --warmup-tokens 10000000 --attn flash --loss-backend liger --dtype bf16 \
-  --sampled-softmax pr360 --full-softmax-at-decay --compile --compile-mode max-autotune-no-cudagraphs \
-  --log-interval 10 --eval-interval 250 --eval-sequences 128 --save-interval 1000 --seed 1337 \
-  --track-c --normuon --future-supervision candidate --range-scaled-mlp --accelerator fp16 \
-  --matched-schedule --stop-on-target
+  --micro-batch 20 --grad-accum 4 --seq-len 2048 --lr 0.0012 --muon-lr 0.0016 --warmup-tokens 10000000 \
+  --attn flash --loss-backend liger --dtype bf16 --sampled-softmax pr360 --full-softmax-at-decay \
+  --compile --compile-mode max-autotune-no-cudagraphs --log-interval 10 --eval-interval 250 \
+  --eval-sequences 128 --save-interval 1000 --seed 1337 --track-c --normuon --future-supervision candidate \
+  --range-scaled-mlp --accelerator fp16 --matched-schedule --stop-on-target
 ```
 
-The launcher starts the primary clock, creates fresh compiler caches and records the source, environment and exit of each process segment.
-
-**Arguments for the other two suite runs:**
-- *Reference original MTP:* `--lr 6e-4 --muon-lr 8e-4` and `--track-c --normuon --future-supervision candidate --matched-schedule --stop-on-target`.
-- *Reference baseline:* `--lr 6e-4 --muon-lr 8e-4` and `--track-c --stop-on-target`.
-
-The full recorded commands are in each run's [`result.json`](05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/results/result.json). In the suite they ran with `/root/bumble/...` absolute paths.
-
-**Fast16** runs from `04-Fast16/src` with `GPU_ID=0 OUT_DIR=runs/fast16 bash scripts/train.sh`, using the launcher variables listed in its [README](04-Fast16/README.md) and [`result.json`](04-Fast16/results/result.json).
+**The other runs.** The original MTP and baseline reference runs differ only in folder and arguments: `--lr 6e-4 --muon-lr 8e-4`, without `--range-scaled-mlp --accelerator fp16`, and the baseline also without `--normuon --future-supervision candidate --matched-schedule`. Fast16 runs from `04-Fast16/src` through `scripts/train.sh` with its recorded launcher variables. The full recorded commands are in each run's `results/result.json`. In the suite they ran with `/root/bumble/...` absolute paths.
 
 **Training-stream digests:**
 - `stage1_l2.bin` `9f00d14a…`

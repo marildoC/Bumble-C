@@ -88,9 +88,13 @@ See the full 17-run comparison table and pairwise takeaways in [05-All-Experimen
 | [05-All-Experiments/](05-All-Experiments/) | Master index of all 17 runs, including the other three 350 W reference runs (`15`–`17`, with best CE **3.0020**) |
 | [REPORT.md](REPORT.md) | Research report in the course template: question, method, reproduction, results, interpretation, cost and limitations, artifact index |
 | [PROPOSAL.md](PROPOSAL.md) | Experiment proposal in the course template, with the reference-run ledger |
-| [resources/](resources/) & [tests/](tests/) | [Reproduction guide](resources/), [reference-run records](resources/reference-runs/), verification/plotting scripts, and [unit tests](tests/) |
+| [resources/](resources/) & [tests/](tests/) | [Reproduction guide](resources/) with [exact commands for data, training, evaluation and inference](resources/README.md#reproduce-the-reference-runs), [reference-run records](resources/reference-runs/), verification/plotting scripts, and [unit tests](tests/) |
 
 Each run directory follows the same structure: `src/` (code), `configs/` (architecture, schedule, lineage), and `results/` (validation curves, training logs, zero-shot benchmarks).
+
+### Reproduce
+
+The [reproduction guide](resources/README.md#reproduce-the-reference-runs) gives the exact commands to download and check the course data, build the environment, train each reference run, evaluate it and generate text.
 
 ### Verify and test
 

@@ -39,7 +39,7 @@ Peak memory: 19.71 GiB allocated (19.75 GiB reserved).
 
 Matched or beat the reference baseline on all four tasks (highest PIQA in Bumble-C; single-seed SEs 0.47–1.29 pp).
 
-[Validation CSV](results/validation.csv) · [Training events](results/training.jsonl) · [Raw metrics](results/metrics.jsonl) · [Target crossing](results/target.json) · [Benchmarks](results/benchmarks.json)
+[Validation CSV](results/validation.csv) · [Training events](results/training.jsonl) · [Raw metrics](results/metrics.jsonl) · [Target crossing](results/target.json) · [Benchmarks](results/benchmarks.json) · [Course result metadata](results/result.json) · [Suite ledger](../../resources/reference-runs/LEDGER.md)
 
 ---
 

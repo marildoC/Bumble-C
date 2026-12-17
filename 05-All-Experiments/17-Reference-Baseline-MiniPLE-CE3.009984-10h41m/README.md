@@ -39,7 +39,7 @@ Peak memory: 19.24 GiB allocated (20.15 GiB reserved).
 
 Comparison against the identical-recipe local 300 W baseline illustrates run-to-run variance (SEs 0.47–1.27 pp).
 
-[Validation CSV](results/validation.csv) · [Training events](results/training.jsonl) · [Raw metrics](results/metrics.jsonl) · [Endpoint record](results/target.json) · [Benchmarks](results/benchmarks.json)
+[Validation CSV](results/validation.csv) · [Training events](results/training.jsonl) · [Raw metrics](results/metrics.jsonl) · [Endpoint record](results/target.json) · [Benchmarks](results/benchmarks.json) · [Course result metadata](results/result.json) · [Suite ledger](../../resources/reference-runs/LEDGER.md)
 
 ---
 

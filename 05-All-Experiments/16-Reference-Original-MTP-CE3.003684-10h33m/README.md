@@ -39,7 +39,7 @@ Peak memory: 19.25 GiB allocated (20.41 GiB reserved).
 
 Highest ARC-Easy score in Bumble-C (single-seed SEs 0.47–1.27 pp).
 
-[Validation CSV](results/validation.csv) · [Training events](results/training.jsonl) · [Raw metrics](results/metrics.jsonl) · [Target crossing](results/target.json) · [Benchmarks](results/benchmarks.json)
+[Validation CSV](results/validation.csv) · [Training events](results/training.jsonl) · [Raw metrics](results/metrics.jsonl) · [Target crossing](results/target.json) · [Benchmarks](results/benchmarks.json) · [Course result metadata](results/result.json) · [Suite ledger](../../resources/reference-runs/LEDGER.md)
 
 ---
 

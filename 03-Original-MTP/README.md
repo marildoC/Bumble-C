@@ -43,4 +43,6 @@ Against the matched single-token run, temporary supervision lowered CE by 0.0098
 
 [Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../resources/)
 
-[Download checkpoint](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/original-mtp-9250.pt) · [Load and verify](checkpoints/)
+The model release holds the four reference runs. The weights of this run are not released. The closest released state is the [reference original MTP](../05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/).
+
+[Download the reference original MTP checkpoint](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/reference-original-mtp-18000.pt) · [Load and verify](../05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/checkpoints/)

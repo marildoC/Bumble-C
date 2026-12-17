@@ -1,6 +1,6 @@
 # Reproduction guide
 
-[Project](../) · [Experiment table](../05-All-Experiments/) · [Seven release manifests](models.json) · [Source credits](../NOTICE.md)
+[Project](../) · [Experiment table](../05-All-Experiments/) · [Four release manifests](models.json) · [Source credits](../NOTICE.md)
 
 ## Read the evidence offline
 
@@ -23,30 +23,27 @@ Where the evaluator recorded individual correctness, `results/item-scores.csv` r
 
 ## Download and inference
 
-Use the [Releases page](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) with an authorized account. Each released run folder contains its own `checkpoints/manifest.json`. For manual downloads, save the indicated filename there. The GitHub CLI alternative is `python resources/model_release.py fetch accelerated`.
+Use the [Releases page](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) with an authorized account. Each released run folder contains its own `checkpoints/manifest.json`. For manual downloads, save the indicated filename there. The GitHub CLI alternative is `python resources/model_release.py fetch reference-accelerated`.
 
 | CLI key | Model | Full state |
 |:--|:--|:--|
-| `baseline` | [Reproduced control](../01-Baseline-MiniPLE/checkpoints/) | `baseline-miniple-18310.pt` |
-| `accelerated` | [Accelerated MTP](../02-Accelerated-MTP/checkpoints/) | `accelerated-mtp-12250.pt` |
-| `original` | [Original MTP](../03-Original-MTP/checkpoints/) | `original-mtp-9250.pt` |
 | `fast16` | [Fast16](../04-Fast16/checkpoints/) | `fast16-17750.pt` |
 | `reference-accelerated` | [Reference accelerated MTP](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/checkpoints/) | `reference-accelerated-mtp-17500.pt` |
 | `reference-original` | [Reference original MTP](../05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/checkpoints/) | `reference-original-mtp-18000.pt` |
 | `reference-baseline` | [Reference baseline](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/checkpoints/) | `reference-baseline-miniple-18310.pt` |
 
-The [CPU instructions](../README.md#run-a-checkpoint-on-cpu) use FP32, PyTorch scaled dot-product attention and greedy decoding. They verify the full file before loading and require a matching state dictionary. Use `--checkpoint PATH` to read a manually stored file. The native `src/scripts/generate.py` uses a different, accelerated CUDA path. Only deserialize trusted training states. The CPU path is intended for short prompts.
+The [CPU instructions](../README.md#checkpoints-and-results) use FP32, PyTorch scaled dot-product attention and greedy decoding. They verify the full file before loading and require a matching state dictionary. Use `--checkpoint PATH` to read a manually stored file. The native `src/scripts/generate.py` uses a different, accelerated CUDA path. Only deserialize trusted training states. The CPU path is intended for short prompts.
 
 ## CUDA environment and scoring
 
-The archived environment used Linux x86-64, Python 3.12, PyTorch 2.8.0 with CUDA 12.8, FlashAttention 2.8.3.post1 and Liger 0.8.4. The installation script creates a GPU environment under the selected source directory. Use a fresh checkout. For the accelerated checkpoint, run the following from the root after downloading the asset.
+The archived environment used Linux x86-64, Python 3.12, PyTorch 2.8.0 with CUDA 12.8, FlashAttention 2.8.3.post1 and Liger 0.8.4. The installation script creates a GPU environment under the selected source directory. Use a fresh checkout. For the reference accelerated MTP checkpoint, run the following from the root after downloading the asset.
 
 ```bash
-model=02-Accelerated-MTP
-ckpt="$model/checkpoints/accelerated-mtp-12250.pt"
+model=05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m
+ckpt="$model/checkpoints/reference-accelerated-mtp-17500.pt"
 bash "$model/src/scripts/install.sh"
 source "$model/src/.venv/bin/activate"
-python resources/model_release.py verify accelerated
+python resources/model_release.py verify reference-accelerated
 python "$model/src/scripts/evaluate_loss.py" --checkpoint "$ckpt" \
   --data-dir resources/validation --device cuda --dtype bf16 --batch-size 20 \
   --out runs/accelerated-validation.json
@@ -78,7 +75,7 @@ From that same source directory, with a free GPU and sufficient storage, the fol
 GPU_ID=0 OUT_DIR=runs/new-control bash scripts/train.sh --track-c
 ```
 
-For other models, `prepare_layout.py` installs only the frozen references and original distribution metadata in the chosen source tree by default. It refuses to overwrite different bytes. Use the launcher for the relevant source snapshot. `configs/execution.json` records the underlying Python arguments, while `scripts/train.sh` and `scripts/track_c_launch.py` also manage locking, source capture and launch metadata. The upstream `download_checkpoints.py` targets the supplied challenge references. Use `model_release.py` for the seven Bumble-C states.
+For other models, `prepare_layout.py` installs only the frozen references and original distribution metadata in the chosen source tree by default. It refuses to overwrite different bytes. Use the launcher for the relevant source snapshot. `configs/execution.json` records the underlying Python arguments, while `scripts/train.sh` and `scripts/track_c_launch.py` also manage locking, source capture and launch metadata. The upstream `download_checkpoints.py` targets the supplied challenge references. Use `model_release.py` for the four released Bumble-C states.
 
 Fast16 builds on upstream release v1.1.0 instead of v1.0. Its `configs/upstream/` folder holds that release's metadata and the records of the supplied reference run, and `prepare_layout.py` installs them in place of the shared files. To launch a new run with the archived recipe, run `GPU_ID=0 OUT_DIR=runs/new-fast16 bash scripts/train.sh` from `04-Fast16/src` with the launcher variables listed in its [README](../04-Fast16/).
 

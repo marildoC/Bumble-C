@@ -59,4 +59,6 @@ The curve includes the parent up to the fork. The archived continuation requires
 
 [Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../resources/)
 
-[Download checkpoint](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/accelerated-mtp-12250.pt) · [Load and verify](checkpoints/)
+The model release holds the four reference runs. The weights of this run are not released. The closest released state is the [reference accelerated MTP](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/).
+
+[Download the reference accelerated MTP checkpoint](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/reference-accelerated-mtp-17500.pt) · [Load and verify](../05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/checkpoints/)

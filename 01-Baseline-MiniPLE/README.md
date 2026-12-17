@@ -52,4 +52,6 @@ The last validation came within 0.001348 CE of the historical reference. The dat
 
 [Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../resources/)
 
-[Download checkpoint](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/baseline-miniple-18310.pt) · [Load and verify](checkpoints/)
+The model release holds the four reference runs. The weights of this run are not released. The closest released state is the [reference baseline](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/).
+
+[Download the reference baseline checkpoint](https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/reference-baseline-miniple-18310.pt) · [Load and verify](../05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/checkpoints/)

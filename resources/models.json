@@ -1,32 +1,5 @@
 [
   {
-    "folder": "01-Baseline-MiniPLE",
-    "asset": "baseline-miniple-18310.pt",
-    "size": 1407300937,
-    "sha256": "2aac4f94d8f53ebee57caf3c6fe71767f98da0a86665d91a0de7e121c230aea8",
-    "step": 18310,
-    "ce": 3.0095088705420494,
-    "tag": "models-v1.0"
-  },
-  {
-    "folder": "02-Accelerated-MTP",
-    "asset": "accelerated-mtp-12250.pt",
-    "size": 1407762800,
-    "sha256": "350ca67a49cb44a131d376b1b288610d88a51a1bc228c6198aa9a49f50eb61fe",
-    "step": 12250,
-    "ce": 3.016629546880722,
-    "tag": "models-v1.0"
-  },
-  {
-    "folder": "03-Original-MTP",
-    "asset": "original-mtp-9250.pt",
-    "size": 1407761200,
-    "sha256": "27bb21fc3d975c6fa86e104ba2f44a9a19c722dcb84ebfa669f7db1a552491b5",
-    "step": 9250,
-    "ce": 3.0841070264577866,
-    "tag": "models-v1.0"
-  },
-  {
     "folder": "04-Fast16",
     "asset": "fast16-17750.pt",
     "size": 1407276251,

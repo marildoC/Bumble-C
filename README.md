@@ -114,7 +114,7 @@ The CPU checks run offline with synthetic inputs. CUDA checks run when supported
 <details>
 <summary><strong>Download a checkpoint and run CPU inference</strong></summary>
 
-The [model release](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) contains seven full training states, about 1.4 GB each. Choose a reference run with `fast16`, `reference-accelerated`, `reference-original` or `reference-baseline`, or a principal run on its own schedule with `baseline`, `accelerated` or `original`. The following example uses Python 3.12 on Linux and a GitHub CLI session with read access.
+The [model release](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) contains the four reference runs as full training states, about 1.4 GB each. Choose `fast16`, `reference-accelerated`, `reference-original` or `reference-baseline`. The following example uses Python 3.12 on Linux and a GitHub CLI session with read access.
 
 ```bash
 python3.12 -m venv .venv
@@ -142,7 +142,7 @@ python resources/figures.py --overview-only
 
 [Training setup](resources/README.md#preparing-a-new-baseline) · [Dataset revisions](resources/corpus.json) · [Branch dependencies](resources/README.md#branches-and-training-constraints) · [Source credits](NOTICE.md)
 
-The released weights cover the four reference runs and the endpoints of the three other principal runs. Exact continuation of a historical branch also requires its intermediate parent state. The [accelerated model’s lineage](02-Accelerated-MTP/configs/lineage.json) records the handoffs at updates 4,250 and 6,000.
+The released weights cover the four reference runs, which train from scratch. The other runs publish source and measurements only. Exact continuation of a historical branch would also require its intermediate parent state. The [accelerated model’s lineage](02-Accelerated-MTP/configs/lineage.json) records the handoffs at updates 4,250 and 6,000.
 
 </details>
 

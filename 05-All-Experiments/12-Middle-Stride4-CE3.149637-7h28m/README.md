@@ -39,4 +39,4 @@ The run saved 34.9% of the local control’s training time at the same token cou
 
 [Environment and command](configs/execution.json) · [Lineage](configs/lineage.json) · [Source integrity](configs/source.json) · [Setup and evaluation](../../resources/)
 
-The release includes source and measurements for this run. Its weights are outside the seven-model release.
+The release includes source and measurements for this run. Its weights are outside the release, which holds the four reference runs.

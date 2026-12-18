@@ -6,7 +6,7 @@ Joint work by [@marildoC](https://github.com/marildoC) · [@CiottoloMaggico](htt
 
 ![Python 3.12](resources/badges/python.svg) ![PyTorch 2.8.0](resources/badges/pytorch.svg) ![NVIDIA CUDA 12.8](resources/badges/cuda.svg) ![Linux x86_64](resources/badges/linux.svg)
 
-We studied how quickly a 146.5M-parameter MiniPLE decoder can reach the course target of **3.008244 validation cross-entropy (CE)** on a single **NVIDIA RTX 3090 (24 GB)**. We explored two complementary ideas: **Fast16** speeds up computation with FP16 tensor-core execution, fused Triton kernels, and doubled learning rates; **Temporary multi-token prediction (MTP)** improves sample efficiency via a transient 3-token training objective with zero inference overhead; and **Accelerated MTP** combines temporary MTP with its own FP16 execution path and doubled learning rates (not Fast16's kernels). Every final model deploys the exact same dense decoder and single next-token head.
+We studied how quickly a 146.5M-parameter MiniPLE decoder can reach the course target of **3.008244 validation cross-entropy (CE)** on a single **NVIDIA RTX 3090 (24 GB)**. We explored two complementary ideas: **Fast16** speeds up computation with FP16 tensor-core execution, fused Triton kernels, and doubled learning rates; **Temporary multi-token prediction (MTP)** improves sample efficiency via a transient 3-token training objective with zero inference overhead; and **Accelerated MTP** combines temporary MTP with Fast16's FP16 accumulation, its fused normalization kernel and adapted fused squared-ReLU kernels, plus the same doubled learning rates. Every final model deploys the exact same dense decoder and single next-token head.
 
 [Report](REPORT.md) · [Proposal](PROPOSAL.md) · [Model checkpoints](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) · [Reference runs](resources/reference-runs/) · [All 17 experiments](05-All-Experiments/) · [Results CSV](05-All-Experiments/results.csv) · [Reproduction guide](resources/)
 
@@ -62,7 +62,7 @@ Because all three terms share a single denominator, [the implementation](03-Orig
 
 ### 3. Accelerated MTP · combining target and execution
 
-[Accelerated MTP](02-Accelerated-MTP/) combines temporary MTP and NorMuon with FP16 matrix execution, [range-scaled squared-ReLU](02-Accelerated-MTP/src/range_mlp.py), BF16 embeddings/vocabulary projection, and doubled peak learning rates.
+[Accelerated MTP](02-Accelerated-MTP/) combines temporary MTP and NorMuon with FP16 matrix execution (FP16 accumulation, Fast16's fused normalization and fused squared-ReLU epilogues adapted from Fast16's M1 kernel), [range-scaled squared-ReLU](02-Accelerated-MTP/src/range_mlp.py), BF16 embeddings/vocabulary projection, and doubled peak learning rates.
 
 - **Full reference schedule (350 W):** [Reference accelerated MTP](05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/) trains with 1.31–1.33× the baseline's throughput on the same GPU and hits our lowest CE, **3.002041 CE in 7:39:53**.
 - **6-hour budget schedule (310 W):** Before the reference runs, we tuned a shortened 12,250-update schedule with a 72% mid-training rate drop and square-root cooldown, reaching **3.016630 CE in 5:44:26** using 33% fewer tokens than the baseline ([principal run](02-Accelerated-MTP/)).

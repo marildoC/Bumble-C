@@ -33,7 +33,7 @@ All results come from one seed and the public development validation set.
 | Model | Training objective | Execution | Peak rates | Source |
 |:--|:--|:--|:--|:--|
 | Original MTP | Next three tokens under one shared distribution, initial weights 4:2:1. Third-token weight → 0 by update 1,500, second by 3,000. One softmax denominator, boundary masks, no extra parameters | BF16, NorMuon | NorMuon 8e-4, AdamW 6e-4 | [objective](03-Original-MTP/src/future_supervision.py) |
-| Accelerated MTP | Same as original MTP | FP16 matrix work with squared-ReLU range scaling ×1/16, BF16 per-layer embeddings and vocabulary head, FP32 master weights, dynamic loss scale | NorMuon 1.6e-3, AdamW 1.2e-3 | [range MLP](02-Accelerated-MTP/src/range_mlp.py) |
+| Accelerated MTP | Same as original MTP | FP16 matrix work with FP16 accumulation, Fast16's fused normalization and fused squared-ReLU epilogues adapted from Fast16's M1 kernel, squared-ReLU range scaling ×1/16, BF16 per-layer embeddings and vocabulary head, FP32 master weights, dynamic loss scale | NorMuon 1.6e-3, AdamW 1.2e-3 | [range MLP](02-Accelerated-MTP/src/range_mlp.py) |
 | Fast16 | Next token, unchanged | FP16 with FP16 accumulation, fused squared-ReLU and residual-norm Triton kernels, decoder compiled apart from the loss head, BF16 loss head and validation | Muon 1.6e-3, AdamW 1.2e-3 | [Fast16](04-Fast16/) |
 
 **Why they might work.**
@@ -60,7 +60,8 @@ All results come from one seed and the public development validation set.
 - **Starting code:** the course [MiniPLE challenge](https://github.com/spindro/miniple-challenge) code.
 - **Sampled softmax:** shared negatives credit [modded-nanogpt PR 360](https://github.com/KellerJordan/modded-nanogpt/pull/360).
 - **Kernels:** FlashAttention 2.8.3.post1 and Liger 0.8.4.
-- **Ours:** the MTP objective, FP16 range scaling and Fast16 kernels are our own implementations.
+- **Ours:** the MTP objective, FP16 range scaling and Fast16 kernels are our own implementations. Accelerated MTP reuses Fast16's FP16 accumulation and fused normalization and adapts its fused MLP kernel.
+- **Related methods:** standard multi-token prediction ([Gloeckle et al., 2024](https://arxiv.org/abs/2404.19737)) adds one output head per future token; our variant shares the single tied head. NorMuon ([Li et al., 2025](https://arxiv.org/abs/2510.05491)) normalizes Muon updates per row.
 
 ## Reproduction
 

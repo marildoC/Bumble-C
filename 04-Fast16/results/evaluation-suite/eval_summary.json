@@ -1,0 +1,39 @@
+{
+  "passed": true,
+  "failures": [],
+  "frozen_ce": 3.0021373480558395,
+  "expected_ce": 3.0021373480558395,
+  "ce_delta": 0.0,
+  "ce_tolerance": 0.001,
+  "checkpoint_sha256": "c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523",
+  "step": 17750,
+  "device": "cuda:0",
+  "harness_version": "0.4.14.dev0",
+  "evaluation_seconds": 134.39957000000868,
+  "scores": {
+    "HellaSwag": {
+      "metric": "acc_norm",
+      "percent": 33.638717386974704,
+      "stderr_percent": 0.4715075119834874,
+      "questions": 10042
+    },
+    "PIQA": {
+      "metric": "acc",
+      "percent": 63.98258977149075,
+      "stderr_percent": 1.1200375176667328,
+      "questions": 1838
+    },
+    "ARC-Easy": {
+      "metric": "acc",
+      "percent": 53.87205387205387,
+      "stderr_percent": 1.0228972678389479,
+      "questions": 2376
+    },
+    "ARC-Challenge": {
+      "metric": "acc_norm",
+      "percent": 25.341296928327644,
+      "stderr_percent": 1.2710896778378677,
+      "questions": 1172
+    }
+  }
+}

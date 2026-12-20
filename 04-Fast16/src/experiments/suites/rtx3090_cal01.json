@@ -1,0 +1,414 @@
+{
+  "suite": "rtx3090_cal01",
+  "description": "Complete RTX 3090 master calibration and decision suite (36 steps) on one GPU: (1) Gate 0 unit tests; (2) all 10 microbenchmarks (A11 FP16-accum & periodic FP32 promotion p4/p8, Inductor ReLU2 fusion & codegen, loss-head C=1/4/8/16, 3-D MLP, sink, qkv, norm, muon); (3) A10G<->RTX 3090 calibration profiles (sync P=10,240, sync full, A2 C=8, eval+ckpt sync, reference/combined traces & debug codegen); (4) compile-thread scaling (4/8/16) and synthetic FP16+GradScaler runtime smoke check; (5) mirrored 14-step end-to-end comparison matching a10g_suite09_systems (ref, one-factor A7b/QKV/Norm/Muon, core A1+A2+A5+A7b, full combined).",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "power_limit_min_w": 345,
+    "power_limit_max_w": 485
+  },
+  "baseline_wait_s": 120,
+  "cooldown": {
+    "tolerance_c": 3,
+    "max_wait_s": 180,
+    "poll_s": 10,
+    "plateau_window_s": 30,
+    "plateau_delta_c": 0.5
+  },
+  "data_dir": "smoke_ref",
+  "timeout_minutes": 420,
+  "estimate": "RTX 3090 (single GPU, cold caches): unit tests ~3 min; 10 microbenchmarks ~15 min; 7 calibration profiles (sync + 3 traces) ~38 min; 3 compile-thread probes + 1 FP16 smoke ~18 min; 6 x 110-update + 8 x 60-update mirrored arms ~100 min; baseline + cooldowns (<=180s) ~45-70 min. Total ~3.5-4.2 h (~$1.20-$1.70 on Vast.ai at ~$0.35-$0.40/hr); timeout 7.0 h.",
+  "steps": [
+    {
+      "name": "gpu_unit_tests",
+      "kind": "unittest",
+      "purpose": "Gate 0: run all unit tests on the RTX 3090 before any benchmark or profile",
+      "args": ["discover", "-s", "tests", "-v"]
+    },
+    {
+      "name": "g0_gemm_precision",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A11 roofline: BF16 vs FP16 vs FP16-accum vs periodic FP32 promotion (p4/p8) on RTX 3090",
+      "args": ["--case", "gemm-precision", "--warmup", "10", "--rounds", "6", "--iters-per-round", "10"]
+    },
+    {
+      "name": "s0_mlp_inductor",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "check Inductor default GEMM backend choice and ReLU^2 backward fusion on RTX 3090",
+      "args": ["--case", "mlp-inductor", "--compiles", "3", "--iters-per-round", "20"]
+    },
+    {
+      "name": "s0_mlp_inductor_triton",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "cross-check Inductor ReLU^2 backward fusion with TRITON GEMM backend on RTX 3090",
+      "args": ["--case", "mlp-inductor", "--compiles", "3", "--iters-per-round", "20", "--gemm-backends", "TRITON"]
+    },
+    {
+      "name": "c0_mlp_codegen",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "verify exact Inductor codegen for mlp3d, residual3d, and model contexts on RTX 3090",
+      "args": ["--case", "mlp-codegen", "--variants", "mlp3d", "residual3d", "model"]
+    },
+    {
+      "name": "b_loss_head",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "loss-head C=1/4/8/16 across P=10240/14336/32768 on RTX 3090 (and A10G->3090 ratio)",
+      "args": [
+        "--case", "loss-head",
+        "--widths", "10240", "14336", "32768",
+        "--chunk-mem-consts", "1", "4", "8", "16",
+        "--warmup", "10", "--rounds", "6", "--iters-per-round", "10"
+      ]
+    },
+    {
+      "name": "b_mlp_3d",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A7b-lite vs A7a vs reference in 3-D model layout on RTX 3090",
+      "args": ["--case", "mlp", "--mlp-layout", "3d", "--warmup", "10", "--rounds", "6", "--iters-per-round", "10"]
+    },
+    {
+      "name": "b_sink",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A5 flash attention sink rowsum microbenchmark on RTX 3090",
+      "args": ["--case", "sink", "--warmup", "10", "--rounds", "6", "--iters-per-round", "10"]
+    },
+    {
+      "name": "b_qkv",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "#4 QKV cat-free backward microbenchmark on RTX 3090",
+      "args": ["--case", "qkv", "--warmup", "10", "--rounds", "6", "--iters-per-round", "10"]
+    },
+    {
+      "name": "b_norm",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "N1 fused residual+RMSNorm backward microbenchmark on RTX 3090",
+      "args": ["--case", "norm", "--warmup", "10", "--rounds", "6", "--iters-per-round", "10"]
+    },
+    {
+      "name": "b_muon",
+      "kind": "microbench",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "#5 Muon merged transposed buckets microbenchmark on RTX 3090",
+      "args": ["--case", "muon", "--warmup", "10", "--rounds", "6", "--iters-per-round", "10"]
+    },
+    {
+      "name": "ref_sync_p10240",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A10G->3090 region calibration (forward, backward, optimizer, data) at P=10,240",
+      "env": {"PROFILE_MODE": "sync", "MAX_STEPS": "60", "FORCE_CANDIDATES": "-1"}
+    },
+    {
+      "name": "ref_sync_full",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A10G->3090 region calibration at full vocabulary (FORCE_CANDIDATES=0)",
+      "env": {"PROFILE_MODE": "sync", "MAX_STEPS": "60", "FORCE_CANDIDATES": "0"}
+    },
+    {
+      "name": "a2_full_c8",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A2 LIGER_CHUNK_MEM_CONST=8 region calibration at full vocabulary",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "40",
+        "FORCE_CANDIDATES": "0",
+        "LIGER_CHUNK_MEM_CONST": "8"
+      }
+    },
+    {
+      "name": "ref_sync_evalckpt",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "measure eval (128x2048 full-vocab) and latest.pt checkpoint I/O cost on this 3090 host",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "40",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "20",
+        "SAVE_INTERVAL": "20"
+      }
+    },
+    {
+      "name": "ref_trace_p10240",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "30-update reference trace + Inductor debug codegen at P=10,240 for kernel-level A10G->3090 calibration",
+      "env": {
+        "PROFILE_MODE": "trace",
+        "MAX_STEPS": "30",
+        "FORCE_CANDIDATES": "-1",
+        "TRACE_START": "20",
+        "TRACE_STEPS": "3",
+        "TORCH_COMPILE_DEBUG": "1"
+      }
+    },
+    {
+      "name": "ref_trace_full",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "30-update reference trace at full vocabulary (Liger kernel split on RTX 3090)",
+      "env": {
+        "PROFILE_MODE": "trace",
+        "MAX_STEPS": "30",
+        "FORCE_CANDIDATES": "0",
+        "TRACE_START": "20",
+        "TRACE_STEPS": "3"
+      }
+    },
+    {
+      "name": "comb_trace_p10240",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "combined BF16 trace + Inductor debug codegen mechanism check (no ReLU2/recompute, no QKV cat, one-pass norm, merged Muon)",
+      "env": {
+        "PROFILE_MODE": "trace",
+        "MAX_STEPS": "30",
+        "FORCE_CANDIDATES": "-1",
+        "TRACE_START": "20",
+        "TRACE_STEPS": "3",
+        "TORCH_COMPILE_DEBUG": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "MLP_BACKEND": "fused_prologue",
+        "QKV_BACKEND": "fused",
+        "NORM_BACKEND": "fused",
+        "MUON_BUCKETS": "merged"
+      }
+    },
+    {
+      "name": "compile_t4",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "cold compile time with TORCHINDUCTOR_COMPILE_THREADS=4",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "3",
+        "FORCE_CANDIDATES": "-1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "4"
+      }
+    },
+    {
+      "name": "compile_t8",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "cold compile time with TORCHINDUCTOR_COMPILE_THREADS=8",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "3",
+        "FORCE_CANDIDATES": "-1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "compile_t16",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "cold compile time with TORCHINDUCTOR_COMPILE_THREADS=16",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "3",
+        "FORCE_CANDIDATES": "-1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "16"
+      }
+    },
+    {
+      "name": "fp16_smoke",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "synthetic smoke check (not a corpus convergence test) for FP16+GradScaler stability, skip rate, and FP16/FP32-accum runtime baseline before A11",
+      "env": {
+        "PROFILE_MODE": "sync",
+        "MAX_STEPS": "20",
+        "FORCE_CANDIDATES": "-1",
+        "EXTRA_ARGS": "--dtype fp16"
+      }
+    },
+    {
+      "name": "k_ref_1",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 1/14: reference on full 110-update schedule (all 3 softmax phases)",
+      "env": {"PROFILE_MODE": "off", "MAX_STEPS": "110", "FORCE_CANDIDATES": "-1"}
+    },
+    {
+      "name": "k_a7b_1",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 2/14: A7b-lite one-factor arm (P=10,240 windows 10-60)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "MLP_BACKEND": "fused_prologue"
+      }
+    },
+    {
+      "name": "k_qkv_1",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 3/14: #4 QKV one-factor arm (P=10,240 windows 10-60)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "QKV_BACKEND": "fused"
+      }
+    },
+    {
+      "name": "k_norm_1",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 4/14: N1 norm one-factor arm (P=10,240 windows 10-60)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "NORM_BACKEND": "fused"
+      }
+    },
+    {
+      "name": "k_muon_1",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 5/14: #5 Muon merged buckets one-factor arm (P=10,240 windows 10-60)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "MUON_BUCKETS": "merged"
+      }
+    },
+    {
+      "name": "k_core_1",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 6/14: core BF16 stack (A1 + A2 C=8 + A5 + A7b-lite, full 110-update schedule)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "MLP_BACKEND": "fused_prologue"
+      }
+    },
+    {
+      "name": "k_comb_1",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 7/14: full BF16 stack (A1 + A2 C=8 + A5 + A7b-lite + #4 + N1 + #5, full 110-update schedule)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "MLP_BACKEND": "fused_prologue",
+        "QKV_BACKEND": "fused",
+        "NORM_BACKEND": "fused",
+        "MUON_BUCKETS": "merged"
+      }
+    },
+    {
+      "name": "k_comb_2",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 8/14: full BF16 stack (repeat)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "MLP_BACKEND": "fused_prologue",
+        "QKV_BACKEND": "fused",
+        "NORM_BACKEND": "fused",
+        "MUON_BUCKETS": "merged"
+      }
+    },
+    {
+      "name": "k_core_2",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 9/14: core BF16 stack (repeat)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "110",
+        "FORCE_CANDIDATES": "-1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "MLP_BACKEND": "fused_prologue"
+      }
+    },
+    {
+      "name": "k_muon_2",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 10/14: #5 Muon merged buckets (repeat)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "MUON_BUCKETS": "merged"
+      }
+    },
+    {
+      "name": "k_norm_2",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 11/14: N1 norm (repeat)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "NORM_BACKEND": "fused"
+      }
+    },
+    {
+      "name": "k_qkv_2",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 12/14: #4 QKV (repeat)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "QKV_BACKEND": "fused"
+      }
+    },
+    {
+      "name": "k_a7b_2",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 13/14: A7b-lite (repeat)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "MLP_BACKEND": "fused_prologue"
+      }
+    },
+    {
+      "name": "k_ref_2",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "mirrored arm 14/14: reference on full 110-update schedule (repeat)",
+      "env": {"PROFILE_MODE": "off", "MAX_STEPS": "110", "FORCE_CANDIDATES": "-1"}
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "suite": "rtx3090_a11_pilot03",
+  "description": "RTX 3090 A11 d4 pilot (ledger row 81): (1) Gate 0 unit tests; (2) FP16 validation offset on the reference checkpoint (evaluate_loss.py BF16 vs FP16); (3) smoke_ref, 120 updates, BF16 control vs A11 d4 (--liger-fp16-mode bf16, --eval-dtype bf16) across P=10,240 -> 14,336 -> full vocabulary; (4) prepare and SHA256-verify ultrafineweb_3b; (5) 1,500-update real-data pilot, BF16 control vs A11 d4, BF16 validations every 250; (6) report with the pre-registered gates.",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "power_limit_min_w": 345,
+    "power_limit_max_w": 485
+  },
+  "baseline_wait_s": 60,
+  "cooldown": {
+    "tolerance_c": 3,
+    "max_wait_s": 180,
+    "poll_s": 10,
+    "plateau_window_s": 30,
+    "plateau_delta_c": 0.5
+  },
+  "data_dir": "smoke_ref",
+  "disk_gb": 80,
+  "timeout_minutes": 300,
+  "estimate": "RTX 3090 (single GPU, 80 GB disk), from rtx3090_a11_pilot02/diag01 step times: unit tests ~5 min + checkpoint download/verify/2 evals ~6 min + smoke arms ~9 + ~6 min + prepare_data ~45 min (2,699 s in pilot02) + r0 ~53 min + r4 ~44 min + cool-downs. Total ~3.0 h; timeout 5.0 h.",
+  "steps": [
+    {
+      "name": "gpu_unit_tests",
+      "kind": "unittest",
+      "purpose": "Gate 0: run all unit tests (including the CUDA Liger head tests) on the RTX 3090",
+      "args": ["discover", "-s", "tests", "-v"]
+    },
+    {
+      "name": "e_download_ckpt",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": ["gpu_unit_tests"],
+      "purpose": "Download the verified release reference checkpoint (allowed addition to baselines/3b), used only for evaluation",
+      "script": "scripts/download_checkpoints.py",
+      "args": ["--checkpoint", "3b"]
+    },
+    {
+      "name": "e_verify_ckpt",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": ["e_download_ckpt"],
+      "purpose": "Verify the release checkpoint SHA256 before loading it",
+      "script": "scripts/verify_artifacts.py",
+      "args": ["--checkpoints", "3b"]
+    },
+    {
+      "name": "e_eval_bf16",
+      "kind": "script",
+      "requires": ["e_verify_ckpt"],
+      "purpose": "Frozen-protocol CE of the reference checkpoint in BF16 (must reproduce 3.0082439556717873)",
+      "script": "scripts/evaluate_loss.py",
+      "args": ["--checkpoint", "baselines/3b/final_l3_mix.pt", "--data-dir", "baselines/validation", "--batch-size", "20", "--dtype", "bf16", "--out", "{step_dir}/validation.json"]
+    },
+    {
+      "name": "e_eval_fp16",
+      "kind": "script",
+      "requires": ["e_verify_ckpt"],
+      "purpose": "Same checkpoint and protocol in FP16: the validation offset of an FP16 run (CPU estimate -4.2e-4)",
+      "script": "scripts/evaluate_loss.py",
+      "args": ["--checkpoint", "baselines/3b/final_l3_mix.pt", "--data-dir", "baselines/validation", "--batch-size", "20", "--dtype", "fp16", "--out", "{step_dir}/validation.json"]
+    },
+    {
+      "name": "s0_ref_bf16",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "Smoke control: BF16 reference, full 120-update smoke schedule (P=10,240 -> 14,336 -> full), validations at 40/80/120",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "120",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "40",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "s4_a11_liger_bf16",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "Smoke candidate: A11 d4 stack with BF16 validation, same schedule and validations as s0",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "120",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "40",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "prepare_ultrafineweb_3b",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": ["gpu_unit_tests"],
+      "purpose": "Prepare data/ultrafineweb_3b, verify all 6 SHA256s, validate data, and clean HF cache",
+      "script": "scripts/prepare_and_verify_3b.py",
+      "args": ["--data-dir", "data/ultrafineweb_3b", "--sha256-file", "baselines/3b/data.sha256", "--clean-hf-cache", "--out", "{step_dir}/data_verify.json"]
+    },
+    {
+      "name": "r0_ref_bf16",
+      "kind": "profile",
+      "requires": ["prepare_ultrafineweb_3b"],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "Real-data control: BF16 reference, 1,500 updates, scheduled validations at 250..1500",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "r4_a11_liger_bf16",
+      "kind": "profile",
+      "requires": ["prepare_ultrafineweb_3b", "s4_a11_liger_bf16"],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "Real-data candidate: A11 d4 stack, BF16 validations at 250..1500, same save policy as r0",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "pilot03_report",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": ["gpu_unit_tests"],
+      "purpose": "PILOT03_REPORT.md and pilot03_summary.json with the pre-registered gates (ledger row 81)",
+      "script": "scripts/check_a11_pilot03.py",
+      "args": ["--suite-dir", "{suite_dir}", "--md-out", "{suite_dir}/PILOT03_REPORT.md", "--json-out", "{suite_dir}/pilot03_summary.json"]
+    }
+  ]
+}

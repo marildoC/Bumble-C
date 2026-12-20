@@ -1,0 +1,904 @@
+test_diag_report_classifies_converged_and_diverged_arms (test_a11_pilot.CheckA11PilotTests.test_diag_report_classifies_converged_and_diverged_arms) ... ok
+test_extract_sync_profile_parses_summary_and_checkpoints (test_a11_pilot.CheckA11PilotTests.test_extract_sync_profile_parses_summary_and_checkpoints) ... ok
+test_gate1_pass_and_fail (test_a11_pilot.CheckA11PilotTests.test_gate1_pass_and_fail) ... ok
+test_pilot_plan_loads_and_dry_runs (test_a11_pilot.CheckA11PilotTests.test_pilot_plan_loads_and_dry_runs) ... [gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[a11_sync_eval] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpl2vl5rsa/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "20", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/a11_sync_eval", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "40", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[a11_sync_full] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpl2vl5rsa/smoke_ref", "DTYPE": "fp16", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/a11_sync_full", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[a11_trace_p10240] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpl2vl5rsa/smoke_ref", "DTYPE": "fp16", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "30", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/a11_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[k_ref_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpl2vl5rsa/smoke_ref", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/k_ref_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_a11_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpl2vl5rsa/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/k_a11_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[k_a11_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpl2vl5rsa/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/k_a11_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[k_ref_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpl2vl5rsa/smoke_ref", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/k_ref_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[gate1_check] .venv/bin/python -u scripts/check_a11_pilot.py gate1 --suite-dir /tmp/tmpl2vl5rsa/rtx3090_a11_pilot --min-speedup 1.15 --max-skip-rate 0.05 --out /tmp/tmpl2vl5rsa/rtx3090_a11_pilot/gate1_check/gate1.json
+[prepare_ultrafineweb_3b] .venv/bin/python -u scripts/prepare_and_verify_3b.py --data-dir data/ultrafineweb_3b --sha256-file baselines/3b/data.sha256 --clean-hf-cache --out /tmp/tmpl2vl5rsa/rtx3090_a11_pilot/prepare_ultrafineweb_3b/data_verify.json
+[a11_real_1500] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "1500", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpl2vl5rsa/rtx3090_a11_pilot/a11_real_1500", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[pilot_report] .venv/bin/python -u scripts/check_a11_pilot.py report --suite-dir /tmp/tmpl2vl5rsa/rtx3090_a11_pilot --baseline-metrics baselines/3b/metrics.jsonl --max-ce-delta 0.02 --max-skip-rate 0.02 --md-out /tmp/tmpl2vl5rsa/rtx3090_a11_pilot/PILOT_REPORT.md --json-out /tmp/tmpl2vl5rsa/rtx3090_a11_pilot/pilot_summary.json
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[a11_sync_eval] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpep2mr_lb/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "20", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/a11_sync_eval", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "40", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[a11_sync_full] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpep2mr_lb/smoke_ref", "DTYPE": "fp16", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/a11_sync_full", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[a11_trace_p10240] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpep2mr_lb/smoke_ref", "DTYPE": "fp16", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "30", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/a11_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[k_ref_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpep2mr_lb/smoke_ref", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/k_ref_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_a11_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpep2mr_lb/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/k_a11_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[k_a11_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpep2mr_lb/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/k_a11_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[k_ref_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpep2mr_lb/smoke_ref", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/k_ref_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[gate1_check] .venv/bin/python -u scripts/check_a11_pilot.py gate1 --suite-dir /tmp/tmpep2mr_lb/rtx3090_a11_pilot02 --min-speedup 1.15 --max-skip-rate 0.05 --out /tmp/tmpep2mr_lb/rtx3090_a11_pilot02/gate1_check/gate1.json
+[prepare_ultrafineweb_3b] .venv/bin/python -u scripts/prepare_and_verify_3b.py --data-dir data/ultrafineweb_3b --sha256-file baselines/3b/data.sha256 --clean-hf-cache --out /tmp/tmpep2mr_lb/rtx3090_a11_pilot02/prepare_ultrafineweb_3b/data_verify.jsonok
+test_report_go_and_nogo_and_projection (test_a11_pilot.CheckA11PilotTests.test_report_go_and_nogo_and_projection) ... ok
+test_command_builders (test_a11_pilot.PrepareAndVerify3BTests.test_command_builders) ... ok
+test_parse_and_verify_hashes (test_a11_pilot.PrepareAndVerify3BTests.test_parse_and_verify_hashes) ... ok
+test_candidate_without_bf16_validation_fails (test_a11_pilot03.PairGateTests.test_candidate_without_bf16_validation_fails) ... ok
+test_equivalent_candidate_passes_and_reports_speed (test_a11_pilot03.PairGateTests.test_equivalent_candidate_passes_and_reports_speed) ... ok
+test_final_drift_fails (test_a11_pilot03.PairGateTests.test_final_drift_fails) ... ok
+test_large_intermediate_gap_fails (test_a11_pilot03.PairGateTests.test_large_intermediate_gap_fails) ... ok
+test_skips_missing_evals_and_widths_fail (test_a11_pilot03.PairGateTests.test_skips_missing_evals_and_widths_fail) ... ok
+test_plan_loads_and_dry_runs (test_a11_pilot03.ReportTests.test_plan_loads_and_dry_runs) ... ok
+test_report_on_a_complete_suite (test_a11_pilot03.ReportTests.test_report_on_a_complete_suite) ... ok
+test_missing_outputs (test_a11_pilot03.ValidationOffsetTests.test_missing_outputs) ... ok
+test_offset_and_reproduction (test_a11_pilot03.ValidationOffsetTests.test_offset_and_reproduction) ... ok
+test_empty_suite_renders_cleanly (test_analyze_3090_cal.Analyze3090CalTests.test_empty_suite_renders_cleanly) ... ok
+test_gemm_precision_speedup_and_a10g_ratio (test_analyze_3090_cal.Analyze3090CalTests.test_gemm_precision_speedup_and_a10g_ratio) ... ok
+test_mirrored_pair_cancels_linear_drift_and_tags_noise (test_analyze_3090_cal.Analyze3090CalTests.test_mirrored_pair_cancels_linear_drift_and_tags_noise) ... ok
+test_sync_evalckpt_and_fp16_smoke_counts (test_analyze_3090_cal.Analyze3090CalTests.test_sync_evalckpt_and_fp16_smoke_counts) ... ok
+test_trace_deduplication_and_markers (test_analyze_3090_cal.Analyze3090CalTests.test_trace_deduplication_and_markers) ... ok
+test_band_limits (test_arch_options.OverrideTests.test_band_limits) ... ok
+test_checkpoint_config_round_trip (test_arch_options.OverrideTests.test_checkpoint_config_round_trip) ... ok
+test_cli (test_arch_options.OverrideTests.test_cli) ... ok
+test_layers_need_a_matching_pattern (test_arch_options.OverrideTests.test_layers_need_a_matching_pattern) ... ok
+test_no_options_keep_the_reference_model (test_arch_options.OverrideTests.test_no_options_keep_the_reference_model) ... ok
+test_parameter_counts_match_the_formula (test_arch_options.OverrideTests.test_parameter_counts_match_the_formula) ... ok
+test_resume_only_repeats_the_checkpoint_architecture (test_arch_options.OverrideTests.test_resume_only_repeats_the_checkpoint_architecture) ... ok
+test_wide_shallow_model_runs_causally (test_arch_options.OverrideTests.test_wide_shallow_model_runs_causally) ... ok
+test_config_values (test_attention_sink_rowsum.FlashSinkCpuTests.test_config_values) ... ok
+test_dropout_keeps_the_recomputed_row_sum (test_attention_sink_rowsum.FlashSinkCpuTests.test_dropout_keeps_the_recomputed_row_sum) ... ok
+test_flag_changes_only_the_source_of_the_row_sum (test_attention_sink_rowsum.FlashSinkCpuTests.test_flag_changes_only_the_source_of_the_row_sum) ... ok
+test_matches_the_sdpa_sink_path_with_flag_on_and_off (test_attention_sink_rowsum.FlashSinkCpuTests.test_matches_the_sdpa_sink_path_with_flag_on_and_off) ... ok
+test_real_flash_attention_against_sdpa_with_flag_on_and_off (test_attention_sink_rowsum.FlashSinkCudaTests.test_real_flash_attention_against_sdpa_with_flag_on_and_off) ... ok
+test_cli_defaults (test_check_compiled_eval.CompareTests.test_cli_defaults) ... ok
+test_same_loss_as_the_eager_validation_with_a_partial_tail (test_check_compiled_eval.CompareTests.test_same_loss_as_the_eager_validation_with_a_partial_tail) ... ok
+test_tolerance_gate (test_check_compiled_eval.CompareTests.test_tolerance_gate) ... ok
+test_keep_when_every_check_passes (test_check_m1_tiles.ReportTests.test_keep_when_every_check_passes) ... ok
+test_missing_arm_is_not_resolved (test_check_m1_tiles.ReportTests.test_missing_arm_is_not_resolved) ... ok
+test_reject_on_loss_drift (test_check_m1_tiles.ReportTests.test_reject_on_loss_drift) ... ok
+test_reject_on_more_memory (test_check_m1_tiles.ReportTests.test_reject_on_more_memory) ... ok
+test_reject_when_not_faster_than_the_spread (test_check_m1_tiles.ReportTests.test_reject_when_not_faster_than_the_spread) ... ok
+test_reject_when_the_candidate_trace_runs_m1 (test_check_m1_tiles.ReportTests.test_reject_when_the_candidate_trace_runs_m1) ... ok
+test_arms_absent_from_the_plan_are_skipped (test_check_step2a_speed.ReportTests.test_arms_absent_from_the_plan_are_skipped) ... ok
+test_decisions_on_a_synthetic_suite (test_check_step2a_speed.ReportTests.test_decisions_on_a_synthetic_suite) ... ok
+test_failed_unit_tests_reject_everything (test_check_step2a_speed.ReportTests.test_failed_unit_tests_reject_everything) ... ok
+test_loss_drift_rejects_the_arm (test_check_step2a_speed.ReportTests.test_loss_drift_rejects_the_arm) ... ok
+test_missing_suite_outputs_are_not_resolved (test_check_step2a_speed.ReportTests.test_missing_suite_outputs_are_not_resolved) ... ok
+test_decisions_and_adjustment (test_check_step2b_eff.ReportTests.test_decisions_and_adjustment) ... ok
+test_lr_bracketing_rules (test_check_step2b_eff.ReportTests.test_lr_bracketing_rules) ... ok
+test_missing_controls (test_check_step2b_eff.ReportTests.test_missing_controls) ... ok
+test_multi_horizon_single_control_and_k_assumption (test_check_step2b_eff.ReportTests.test_multi_horizon_single_control_and_k_assumption) ... ok
+test_out_of_band_parameters_reject (test_check_step2b_eff.ReportTests.test_out_of_band_parameters_reject) ... ok
+test_suite_plan_is_valid_and_dry_runs_cleanly (test_check_step2c_final.EndToEndReportAndSuiteTests.test_suite_plan_is_valid_and_dry_runs_cleanly) ... 
+[a11_real_1500] {"ATTN_SINK_ROWSUM": "flash", "COMPILED_EVAL": "1", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "1500", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpep2mr_lb/rtx3090_a11_pilot02/a11_real_1500", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[pilot_report] .venv/bin/python -u scripts/check_a11_pilot.py report --suite-dir /tmp/tmpep2mr_lb/rtx3090_a11_pilot02 --baseline-metrics baselines/3b/metrics.jsonl --max-ce-delta 0.02 --max-skip-rate 0.02 --md-out /tmp/tmpep2mr_lb/rtx3090_a11_pilot02/PILOT_REPORT.md --json-out /tmp/tmpep2mr_lb/rtx3090_a11_pilot02/pilot_summary.json
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[d0_ref_bf16] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpx67o1rah/smoke_ref", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmpx67o1rah/rtx3090_a11_diag01/d0_ref_bf16", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[d1_fp16_fp32acc] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpx67o1rah/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx67o1rah/rtx3090_a11_diag01/d1_fp16_fp32acc", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[d2_a11_liger_sum] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpx67o1rah/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "sum", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx67o1rah/rtx3090_a11_diag01/d2_a11_liger_sum", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[d3_a11_liger_sum_fp32w] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpx67o1rah/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "sum", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx67o1rah/rtx3090_a11_diag01/d3_a11_liger_sum_fp32w", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAMPLED_FP32_WEIGHT": "1", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[d4_a11_liger_bf16] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpx67o1rah/smoke_ref", "DTYPE": "fp16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx67o1rah/rtx3090_a11_diag01/d4_a11_liger_bf16", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[diag_report] .venv/bin/python -u scripts/check_a11_diag.py --suite-dir /tmp/tmpx67o1rah/rtx3090_a11_diag01 --md-out /tmp/tmpx67o1rah/rtx3090_a11_diag01/DIAG_REPORT.md --json-out /tmp/tmpx67o1rah/rtx3090_a11_diag01/diag_summary.json
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[e_download_ckpt] .venv/bin/python -u scripts/download_checkpoints.py --checkpoint 3b
+[e_verify_ckpt] .venv/bin/python -u scripts/verify_artifacts.py --checkpoints 3b
+[e_eval_bf16] .venv/bin/python -u scripts/evaluate_loss.py --checkpoint baselines/3b/final_l3_mix.pt --data-dir baselines/validation --batch-size 20 --dtype bf16 --out /tmp/tmpfr6wgj84/rtx3090_a11_pilot03/e_eval_bf16/validation.json
+[e_eval_fp16] .venv/bin/python -u scripts/evaluate_loss.py --checkpoint baselines/3b/final_l3_mix.pt --data-dir baselines/validation --batch-size 20 --dtype fp16 --out /tmp/tmpfr6wgj84/rtx3090_a11_pilot03/e_eval_fp16/validation.json
+[s0_ref_bf16] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpfr6wgj84/smoke_ref", "EVAL_INTERVAL": "40", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "120", "OUT_DIR": "/tmp/tmpfr6wgj84/rtx3090_a11_pilot03/s0_ref_bf16", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[s4_a11_liger_bf16] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmpfr6wgj84/smoke_ref", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "40", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "MAX_STEPS": "120", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpfr6wgj84/rtx3090_a11_pilot03/s4_a11_liger_bf16", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[prepare_ultrafineweb_3b] .venv/bin/python -u scripts/prepare_and_verify_3b.py --data-dir data/ultrafineweb_3b --sha256-file baselines/3b/data.sha256 --clean-hf-cache --out /tmp/tmpfr6wgj84/rtx3090_a11_pilot03/prepare_ultrafineweb_3b/data_verify.json
+[r0_ref_bf16] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "1500", "OUT_DIR": "/tmp/tmpfr6wgj84/rtx3090_a11_pilot03/r0_ref_bf16", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[r4_a11_liger_bf16] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "MAX_STEPS": "1500", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpfr6wgj84/rtx3090_a11_pilot03/r4_a11_liger_bf16", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[pilot03_report] .venv/bin/python -u scripts/check_a11_pilot03.py --suite-dir /tmp/tmpfr6wgj84/rtx3090_a11_pilot03 --md-out /tmp/tmpfr6wgj84/rtx3090_a11_pilot03/PILOT03_REPORT.md --json-out /tmp/tmpfr6wgj84/rtx3090_a11_pilot03/pilot03_summary.json
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[prepare_ultrafineweb_3b] .venv/bin/python -u scripts/prepare_and_verify_3b.py --data-dir data/ultrafineweb_3b --sha256-file baselines/3b/data.sha256 --clean-hf-cache --out /tmp/tmpx4je195y/rtx3090_step2c_final/prepare_ultrafineweb_3b/data_verify.json
+[s_ctl_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "LR_DECAY_END_STEP": "1500", "LR_DECAY_START_STEP": "1000", "MAX_STEPS": "1500", "MLP_BACKEND": "fused_fp16acc", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx4je195y/rtx3090_step2c_final/s_ctl_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[s_mu24] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "LR_DECAY_END_STEP": "1500", "LR_DECAY_START_STEP": "1000", "MAX_STEPS": "1500", "MLP_BACKEND": "fused_fp16acc", "MUON_LR": "2.4e-3", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx4je195y/rtx3090_step2c_final/s_mu24", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}ok
+test_synthetic_suite_end_to_end_and_selector_runner (test_check_step2c_final.EndToEndReportAndSuiteTests.test_synthetic_suite_end_to_end_and_selector_runner) ... 
+[s_mu32] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "LR_DECAY_END_STEP": "1500", "LR_DECAY_START_STEP": "1000", "MAX_STEPS": "1500", "MLP_BACKEND": "fused_fp16acc", "MUON_LR": "3.2e-3", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx4je195y/rtx3090_step2c_final/s_mu32", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[s_mu16_aw9] {"ADAMW_LR": "9e-4", "ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "LR_DECAY_END_STEP": "1500", "LR_DECAY_START_STEP": "1000", "MAX_STEPS": "1500", "MLP_BACKEND": "fused_fp16acc", "MUON_LR": "1.6e-3", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx4je195y/rtx3090_step2c_final/s_mu16_aw9", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[s_mu16_aw12] {"ADAMW_LR": "1.2e-3", "ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "LR_DECAY_END_STEP": "1500", "LR_DECAY_START_STEP": "1000", "MAX_STEPS": "1500", "MLP_BACKEND": "fused_fp16acc", "MUON_LR": "1.6e-3", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx4je195y/rtx3090_step2c_final/s_mu16_aw12", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[s_ctl_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "LR_DECAY_END_STEP": "1500", "LR_DECAY_START_STEP": "1000", "MAX_STEPS": "1500", "MLP_BACKEND": "fused_fp16acc", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx4je195y/rtx3090_step2c_final/s_ctl_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[l_ctl] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/ultrafineweb_3b", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "EVAL_INTERVAL": "250", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "LR_DECAY_END_STEP": "4000", "LR_DECAY_START_STEP": "3000", "MAX_STEPS": "4000", "MLP_BACKEND": "fused_fp16acc", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpx4je195y/rtx3090_step2c_final/l_ctl", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "1000", "SPLIT_COMPILE": "1", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[l_cand] .venv/bin/python -u scripts/select_and_run_long_lr.py --suite-dir /tmp/tmpx4je195y/rtx3090_step2c_final --step-dir /tmp/tmpx4je195y/rtx3090_step2c_final/l_cand --data-dir data/ultrafineweb_3b --max-steps 4000 --decay-start 3000 --decay-end 4000
+[step2c_report] .venv/bin/python -u scripts/check_step2c_final.py --suite-dir /tmp/tmpx4je195y/rtx3090_step2c_final --md-out /tmp/tmpx4je195y/rtx3090_step2c_final/STEP2C_FINAL_REPORT.md --json-out /tmp/tmpx4je195y/rtx3090_step2c_final/step2c_final_summary.json
+dry run: OK
+vast search query: {"verified": {"eq": true}, "rentable": {"eq": true}, "type": "on-demand", "gpu_name": {"eq": "RTX 3090"}, "num_gpus": {"eq": 1}, "gpu_ram": {"gte": 23000}, "cuda_max_good": {"gte": 12.8}, "dph_total": {"lte": 0.45}, "disk_space": {"gte": 100}, "reliability2": {"gte": 0.95}, "order": [["dph_total", "asc"]]}
+vast settings: {"VAST_MAX_PRICE_USD_HR": "0.45", "VAST_DISK_GB": "50", "VAST_MIN_CUDA": "12.8", "VAST_IMAGE": "nvidia/cuda:12.8.1-devel-ubuntu24.04", "VAST_SSH_KEY_PATH": "~/.ssh/id_ed25519"}
+Selected long-horizon LR: s_mu24 (muon_lr=0.0024, adamw_lr=0.0006) is healthy and achieved delta_val=-0.0757 <= -0.0645 (row-84 Muon x2 -0.0605 - tau 0.0040)
+  MUON_LR=0.0024 ADAMW_LR=6e-4 (default)
+dry run: OK
+Selected long-horizon LR: s_mu24 (muon_lr=0.0024, adamw_lr=0.0006) is healthy and achieved delta_val=-0.0757 <= -0.0645 (row-84 Muon x2 -0.0605 - tau 0.0040)
+  MUON_LR=0.0024 ADAMW_LR=6e-4 (default)
+ok
+test_reads_verified_gaps_from_reference_metrics (test_check_step2c_final.ReferenceCooldownGapTests.test_reads_verified_gaps_from_reference_metrics) ... ok
+test_moderate_gain_adopts_lr_with_reference_schedule (test_check_step2c_final.ScheduleDecisionTests.test_moderate_gain_adopts_lr_with_reference_schedule) ... ok
+test_steep_gain_decay_and_high_noise_tighten_schedule (test_check_step2c_final.ScheduleDecisionTests.test_steep_gain_decay_and_high_noise_tighten_schedule) ... ok
+test_strong_gain_picks_shortest_covered_cooldown_with_floor (test_check_step2c_final.ScheduleDecisionTests.test_strong_gain_picks_shortest_covered_cooldown_with_floor) ... ok
+test_unhealthy_or_below_confirm_keeps_reference_lr (test_check_step2c_final.ScheduleDecisionTests.test_unhealthy_or_below_confirm_keeps_reference_lr) ... ok
+test_defaults_to_row84_mu16_when_no_arm_beats_anchor_by_tau (test_check_step2c_final.ShortLrSelectorTests.test_defaults_to_row84_mu16_when_no_arm_beats_anchor_by_tau) ... ok
+test_fallback_when_controls_missing (test_check_step2c_final.ShortLrSelectorTests.test_fallback_when_controls_missing) ... ok
+test_selects_healthy_arm_beating_anchor_by_tau_and_ignores_unhealthy (test_check_step2c_final.ShortLrSelectorTests.test_selects_healthy_arm_beating_anchor_by_tau_and_ignores_unhealthy) ... ok
+test_facts_classify_backward_and_forward (test_codegen_facts.KernelTableTests.test_facts_classify_backward_and_forward) ... ok
+test_graph_inputs_ignore_buffers_and_repeats (test_codegen_facts.KernelTableTests.test_graph_inputs_ignore_buffers_and_repeats) ... ok
+test_kernels_carry_their_own_metadata_and_numel (test_codegen_facts.KernelTableTests.test_kernels_carry_their_own_metadata_and_numel) ... ok
+test_large_elementwise_skips_templates_and_small_kernels (test_codegen_facts.KernelTableTests.test_large_elementwise_skips_templates_and_small_kernels) ... ok
+test_cli_reads_a_log_and_reports_each_module (test_codegen_facts.LoggedCodeTests.test_cli_reads_a_log_and_reports_each_module) ... ok
+test_split_logged_code_recovers_each_module (test_codegen_facts.LoggedCodeTests.test_split_logged_code_recovers_each_module) ... ok
+test_invalid_batch_size_rejected (test_compiled_eval.CompiledEvalTests.test_invalid_batch_size_rejected) ... ok
+test_matches_reference_evaluate_full_and_partial_batches (test_compiled_eval.CompiledEvalTests.test_matches_reference_evaluate_full_and_partial_batches) ... ok
+test_no_recompiles_across_repeated_evals_with_partial_tail (test_compiled_eval.CompiledEvalTests.test_no_recompiles_across_repeated_evals_with_partial_tail) ... ok
+test_restores_state_on_exception (test_compiled_eval.CompiledEvalTests.test_restores_state_on_exception) ... ok
+test_train_cli_flag (test_compiled_eval.CompiledEvalTests.test_train_cli_flag) ... ok
+test_corrupt_existing_file_is_preserved_and_rejected (test_download_checkpoints.CheckpointDownloadTests.test_corrupt_existing_file_is_preserved_and_rejected) ... ok
+test_file_created_during_download_is_not_overwritten (test_download_checkpoints.CheckpointDownloadTests.test_file_created_during_download_is_not_overwritten) ... Downloading 3b checkpoint (0.00 GB)
+ok
+test_invalid_or_failed_download_leaves_no_checkpoint (test_download_checkpoints.CheckpointDownloadTests.test_invalid_or_failed_download_leaves_no_checkpoint) ... Downloading 3b checkpoint (0.00 GB)
+Downloading 3b checkpoint (0.00 GB)
+Downloading 3b checkpoint (0.00 GB)
+Downloading 3b checkpoint (0.00 GB)
+ok
+test_release_url_rejects_invalid_repository_and_encodes_tag (test_download_checkpoints.CheckpointDownloadTests.test_release_url_rejects_invalid_repository_and_encodes_tag) ... ok
+test_verified_download_and_existing_file_skip_network (test_download_checkpoints.CheckpointDownloadTests.test_verified_download_and_existing_file_skip_network) ... Downloading 3b checkpoint (0.00 GB)
+Downloaded and verified: /tmp/tmpu4ncehpd/baselines/3b/final_l3_mix.pt
+Already verified: /tmp/tmpu4ncehpd/baselines/3b/final_l3_mix.pt
+ok
+test_named_dtypes_override_the_training_dtype (test_eval_dtype.ResolveEvalDtypeTests.test_named_dtypes_override_the_training_dtype) ... ok
+test_train_reuses_the_training_dtype (test_eval_dtype.ResolveEvalDtypeTests.test_train_reuses_the_training_dtype) ... ok
+test_unknown_spec_is_rejected (test_eval_dtype.ResolveEvalDtypeTests.test_unknown_spec_is_rejected) ... ok
+test_default_keeps_the_reference_behaviour (test_eval_dtype.TrainWiringTests.test_default_keeps_the_reference_behaviour) ... ok
+test_parser_choices_match_the_module (test_eval_dtype.TrainWiringTests.test_parser_choices_match_the_module) ... ok
+test_scheduled_validation_uses_the_resolved_dtype (test_eval_dtype.TrainWiringTests.test_scheduled_validation_uses_the_resolved_dtype) ... ok
+test_complete_outputs_pass_and_report_percentages (test_eval_suite.CheckEvalSuiteTests.test_complete_outputs_pass_and_report_percentages) ... ok
+test_each_publication_problem_fails_a_gate (test_eval_suite.CheckEvalSuiteTests.test_each_publication_problem_fails_a_gate) ... ok
+test_main_writes_both_reports (test_eval_suite.CheckEvalSuiteTests.test_main_writes_both_reports) ... ok
+test_plan_pins_the_verified_checkpoint_and_gates_every_loading_step (test_eval_suite.EvalPlanTests.test_plan_pins_the_verified_checkpoint_and_gates_every_loading_step) ... ok
+test_install_fails_if_torch_changes_or_commit_differs (test_eval_suite.InstallHarnessTests.test_install_fails_if_torch_changes_or_commit_differs) ... ok
+test_install_passes_with_pinned_commit_and_unchanged_torch (test_eval_suite.InstallHarnessTests.test_install_passes_with_pinned_commit_and_unchanged_torch) ... ok
+test_pinned_commit_matches_the_repository_requirements (test_eval_suite.InstallHarnessTests.test_pinned_commit_matches_the_repository_requirements) ... ok
+test_probe_reads_the_current_interpreter (test_eval_suite.InstallHarnessTests.test_probe_reads_the_current_interpreter) ... ok
+test_check_uploads_reports_missing_resized_and_corrupt_files (test_eval_suite.PlanUploadTests.test_check_uploads_reports_missing_resized_and_corrupt_files) ... ok
+test_run_suite_rejects_invalid_uploads (test_eval_suite.PlanUploadTests.test_run_suite_rejects_invalid_uploads) ... ok
+test_validation_rejects_paths_outside_runs_and_bad_pins (test_eval_suite.PlanUploadTests.test_validation_rejects_paths_outside_runs_and_bad_pins) ... ok
+test_verify_uploads_writes_report_and_exit_code (test_eval_suite.PlanUploadTests.test_verify_uploads_writes_report_and_exit_code) ... PROBLEM: runs/a/x.pt: SHA256 mismatch a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9
+ok
+test_bad_upload_stops_before_renting (test_eval_suite.VastUploadTests.test_bad_upload_stops_before_renting) ... ok
+test_remote_script_ensures_git_for_the_harness_install (test_eval_suite.VastUploadTests.test_remote_script_ensures_git_for_the_harness_install) ... ok
+test_upload_plan_files_creates_the_parent_then_copies (test_eval_suite.VastUploadTests.test_upload_plan_files_creates_the_parent_then_copies) ... # Evaluation suite report
+
+- Gates: **PASS**
+- Checkpoint SHA256: `cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc` (update 17,750)
+- Frozen CE: `3.002137` (recorded `3.002137`, delta `+0.00e+00`, tolerance `1e-03`)
+- Zero-shot device `cuda:0`, harness `0.4.14.dev0`
+
+| Task | Metric | Score | Std. error | Questions |
+|:--|:--|--:|--:|--:|
+| HellaSwag | acc_norm | 50.00% | 1.00 | 10,042 |
+| PIQA | acc | 50.00% | 1.00 | 1,838 |
+| ARC-Easy | acc | 50.00% | 1.00 | 2,376 |
+| ARC-Challenge | acc_norm | 50.00% | 1.00 | 1,172 |
+
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[verify_uploads] .venv/bin/python -u scripts/verify_uploads.py --plan experiments/suites/rtx3090_eval_slm.json --out /tmp/tmp_gx279g0/rtx3090_eval_slm/verify_uploads/uploads.json
+[eval_loss_bf16] .venv/bin/python -u scripts/evaluate_loss.py --checkpoint runs/rtx3090_track_c_3b_cand/target_reached.pt --data-dir baselines/validation --batch-size 20 --dtype bf16 --out /tmp/tmp_gx279g0/rtx3090_eval_slm/eval_loss_bf16/validation.json
+[install_eval_harness] .venv/bin/python -u scripts/install_eval_harness.py --out /tmp/tmp_gx279g0/rtx3090_eval_slm/install_eval_harness/harness.json
+[zero_shot] .venv/bin/python -u scripts/evaluate.py --checkpoint runs/rtx3090_track_c_3b_cand/target_reached.pt --data-dir baselines/validation --batch-size 8 --out /tmp/tmp_gx279g0/rtx3090_eval_slm/zero_shot/benchmarks.json
+[eval_report] .venv/bin/python -u scripts/check_eval_suite.py --loss-json /tmp/tmp_gx279g0/rtx3090_eval_slm/eval_loss_bf16/validation.json --benchmarks-json /tmp/tmp_gx279g0/rtx3090_eval_slm/zero_shot/benchmarks.json --expected-ce 3.0021373480558395 --expected-step 17750 --checkpoint-sha256 c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523 --md-out /tmp/tmp_gx279g0/rtx3090_eval_slm/EVAL_REPORT.md --json-out /tmp/tmp_gx279g0/rtx3090_eval_slm/eval_summary.json
+OK  runs/a/x.pt  ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+BAD runs/a/x.pt  a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[verify_uploads] .venv/bin/python -u scripts/verify_uploads.py --plan experiments/suites/rtx3090_eval_slm.json --out /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/verify_uploads/uploads.json
+[eval_loss_bf16] .venv/bin/python -u scripts/evaluate_loss.py --checkpoint runs/rtx3090_track_c_3b_cand/target_reached.pt --data-dir baselines/validation --batch-size 20 --dtype bf16 --out /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/eval_loss_bf16/validation.json
+[install_eval_harness] .venv/bin/python -u scripts/install_eval_harness.py --out /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/install_eval_harness/harness.json
+[zero_shot] .venv/bin/python -u scripts/evaluate.py --checkpoint runs/rtx3090_track_c_3b_cand/target_reached.pt --data-dir baselines/validation --batch-size 8 --out /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/zero_shot/benchmarks.json
+[eval_report] .venv/bin/python -u scripts/check_eval_suite.py --loss-json /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/eval_loss_bf16/validation.json --benchmarks-json /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/zero_shot/benchmarks.json --expected-ce 3.0021373480558395 --expected-step 17750 --checkpoint-sha256 c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523 --md-out /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/EVAL_REPORT.md --json-out /tmp/tmpl8czwjx3/runs/rtx3090_eval_slm/eval_summary.json
+PROBLEM: runs/a/x.pt: SHA256 mismatch a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9
+Uploading runs/run_1/x.pt (3 bytes)
+ok
+test_frozen_tokenizer_and_validation_are_checked (test_evaluate_loss.ValidationContractTests.test_frozen_tokenizer_and_validation_are_checked) ... ok
+test_full_vocabulary_loss_is_independent_of_microbatch_and_restores_state (test_evaluate_loss.ValidationContractTests.test_full_vocabulary_loss_is_independent_of_microbatch_and_restores_state) ... ok
+test_cuda_fp16_accum_context_and_disabled_subcontext (test_fp16_accum.FP16AccumCudaTests.test_cuda_fp16_accum_context_and_disabled_subcontext) ... ok
+test_cuda_mixed_dtype_addmm_under_guard (test_fp16_accum.FP16AccumCudaTests.test_cuda_mixed_dtype_addmm_under_guard) ... ok
+test_context_sets_and_restores_flags_on_normal_and_error_exit (test_fp16_accum.FP16AccumTests.test_context_sets_and_restores_flags_on_normal_and_error_exit) ... ok
+test_disabled_for_mixed_dtypes_only_on_fp32_weight_fp16_hidden (test_fp16_accum.FP16AccumTests.test_disabled_for_mixed_dtypes_only_on_fp32_weight_fp16_hidden) ... ok
+test_disabled_subcontext_temporarily_disables_and_restores (test_fp16_accum.FP16AccumTests.test_disabled_subcontext_temporarily_disables_and_restores) ... ok
+test_noop_when_disabled (test_fp16_accum.FP16AccumTests.test_noop_when_disabled) ... ok
+test_train_cli_flag (test_fp16_accum.FP16AccumTests.test_train_cli_flag) ... ok
+test_validate_rejects_non_fp16_dtype (test_fp16_accum.FP16AccumTests.test_validate_rejects_non_fp16_dtype) ... ok
+test_clip_gradients_allows_nonfinite_when_scaler_enabled (test_fp16_grad_scaler.FP16GradScalerTests.test_clip_gradients_allows_nonfinite_when_scaler_enabled) ... ok
+test_clip_gradients_matches_reference_on_finite_grads (test_fp16_grad_scaler.FP16GradScalerTests.test_clip_gradients_matches_reference_on_finite_grads) ... ok
+test_clip_gradients_raises_when_scaler_disabled (test_fp16_grad_scaler.FP16GradScalerTests.test_clip_gradients_raises_when_scaler_disabled) ... ok
+test_loss_plots_handles_null_skipped_step (test_fp16_grad_scaler.FP16GradScalerTests.test_loss_plots_handles_null_skipped_step) ... ok
+test_sanitize_metric_value_and_log_metrics (test_fp16_grad_scaler.FP16GradScalerTests.test_sanitize_metric_value_and_log_metrics) ... ok
+test_bf16_inputs_use_an_fp32_accumulator (test_fp16_mlp.CudaTests.test_bf16_inputs_use_an_fp32_accumulator) ... ok
+test_compiled_mlp_no_graph_break_no_elementwise_pass (test_fp16_mlp.CudaTests.test_compiled_mlp_no_graph_break_no_elementwise_pass) ... ok
+test_fc1_kernel_error_no_worse_than_cublas_fp16_accumulation (test_fp16_mlp.CudaTests.test_fc1_kernel_error_no_worse_than_cublas_fp16_accumulation) ... ok
+test_relu2_grad_kernel_error_no_worse_than_cublas_composition (test_fp16_mlp.CudaTests.test_relu2_grad_kernel_error_no_worse_than_cublas_composition) ... ok
+test_fc1_relu2_matches_fp64 (test_fp16_mlp.FallbackOpTests.test_fc1_relu2_matches_fp64) ... ok
+test_function_gradients_match_fp64_autograd (test_fp16_mlp.FallbackOpTests.test_function_gradients_match_fp64_autograd) ... ok
+test_relu2_grad_boundary_values (test_fp16_mlp.FallbackOpTests.test_relu2_grad_boundary_values) ... ok
+test_kernels_tiling_masks_epilogues (test_fp16_mlp.TritonInterpreterTests.test_kernels_tiling_masks_epilogues) ... skipped 'CPU substitute for the CUDA kernel tests, which run instead on a GPU machine'
+test_backend_requires_a11 (test_fp16_mlp.WiringTests.test_backend_requires_a11) ... ok
+test_config_validation_and_old_checkpoints (test_fp16_mlp.WiringTests.test_config_validation_and_old_checkpoints) ... ok
+test_matches_relu2mlp_fp32_and_bf16_autocast (test_fp16_mlp.WiringTests.test_matches_relu2mlp_fp32_and_bf16_autocast) ... ok
+test_no_grad_uses_the_reference_ops (test_fp16_mlp.WiringTests.test_no_grad_uses_the_reference_ops) ... ok
+test_saves_the_same_wide_activations_as_the_reference (test_fp16_mlp.WiringTests.test_saves_the_same_wide_activations_as_the_reference) ... ok
+test_train_cli_choice (test_fp16_mlp.WiringTests.test_train_cli_choice) ... ok
+test_whole_model_eager_and_compiled (test_fp16_mlp.WiringTests.test_whole_model_eager_and_compiled) ... ok
+test_configs_share_the_blocks_and_include_m1s_model_choice (test_fp16_mlp_even.ConfigTests.test_configs_share_the_blocks_and_include_m1s_model_choice) ... ok
+test_is_even (test_fp16_mlp_even.ConfigTests.test_is_even) ... ok
+test_compiled_mlp_no_graph_break_no_elementwise_pass (test_fp16_mlp_even.CudaTests.test_compiled_mlp_no_graph_break_no_elementwise_pass) ... ok
+test_fc1_error_no_worse_than_cublas_and_m1_arithmetic (test_fp16_mlp_even.CudaTests.test_fc1_error_no_worse_than_cublas_and_m1_arithmetic) ... ok
+test_masked_path_on_an_uneven_shape (test_fp16_mlp_even.CudaTests.test_masked_path_on_an_uneven_shape) ... ok
+test_relu2_grad_error_no_worse_than_cublas_and_m1_arithmetic (test_fp16_mlp_even.CudaTests.test_relu2_grad_error_no_worse_than_cublas_and_m1_arithmetic) ... ok
+test_fc1_relu2_matches_fp64 (test_fp16_mlp_even.FallbackOpTests.test_fc1_relu2_matches_fp64) ... ok
+test_function_gradients_match_fp64_autograd (test_fp16_mlp_even.FallbackOpTests.test_function_gradients_match_fp64_autograd) ... ok
+test_relu2_grad_boundary_values (test_fp16_mlp_even.FallbackOpTests.test_relu2_grad_boundary_values) ... ok
+test_even_and_masked_paths (test_fp16_mlp_even.TritonInterpreterTests.test_even_and_masked_paths) ... skipped 'CPU substitute for the CUDA kernel tests, which run instead on a GPU machine'
+test_config_cli_and_a11_requirement (test_fp16_mlp_even.WiringTests.test_config_cli_and_a11_requirement) ... ok
+test_matches_relu2mlp_and_saves_h_and_a (test_fp16_mlp_even.WiringTests.test_matches_relu2mlp_and_saves_h_and_a) ... ok
+test_no_grad_uses_the_reference_ops (test_fp16_mlp_even.WiringTests.test_no_grad_uses_the_reference_ops) ... ok
+test_whole_model_eager_and_aot_eager_match_reference (test_fp16_mlp_even.WiringTests.test_whole_model_eager_and_aot_eager_match_reference) ... ok
+test_compiled_backward_saves_h_and_a_without_recomputing (test_fused_mlp.CudaTests.test_compiled_backward_saves_h_and_a_without_recomputing) ... ok
+test_compiled_fused_mlp_has_no_graph_break_and_matches_reference (test_fused_mlp.CudaTests.test_compiled_fused_mlp_has_no_graph_break_and_matches_reference) ... ok
+test_compiled_prologue_backend_saves_only_h_and_no_recompute (test_fused_mlp.CudaTests.test_compiled_prologue_backend_saves_only_h_and_no_recompute) ... ok
+test_kernel_error_vs_fp64_no_worse_than_reference_composition (test_fused_mlp.CudaTests.test_kernel_error_vs_fp64_no_worse_than_reference_composition) ... ok
+test_wgrad_kernel_error_vs_fp64_no_worse_than_reference (test_fused_mlp.CudaTests.test_wgrad_kernel_error_vs_fp64_no_worse_than_reference) ... ok
+test_bf16_fallback_rounds_like_the_reference_backward (test_fused_mlp.FallbackOpTests.test_bf16_fallback_rounds_like_the_reference_backward) ... ok
+test_boundary_values_follow_threshold_backward (test_fused_mlp.FallbackOpTests.test_boundary_values_follow_threshold_backward) ... ok
+test_fp32_fallback_matches_fp64_on_odd_shapes (test_fused_mlp.FallbackOpTests.test_fp32_fallback_matches_fp64_on_odd_shapes) ... ok
+test_bit_identical_to_relu2mlp_fp32_and_bf16 (test_fused_mlp.PrologueBackendTests.test_bit_identical_to_relu2mlp_fp32_and_bf16) ... ok
+test_config_accepts_the_new_backend (test_fused_mlp.PrologueBackendTests.test_config_accepts_the_new_backend) ... ok
+test_only_h_is_saved_among_the_wide_activations (test_fused_mlp.PrologueBackendTests.test_only_h_is_saved_among_the_wide_activations) ... ok
+test_wgrad_fallback_is_the_reference_weight_gradient (test_fused_mlp.PrologueBackendTests.test_wgrad_fallback_is_the_reference_weight_gradient) ... ok
+test_whole_model_eager_and_compiled_bit_identical (test_fused_mlp.PrologueBackendTests.test_whole_model_eager_and_compiled_bit_identical) ... ok
+test_kernel_tiling_masks_epilogue_and_rounding (test_fused_mlp.TritonInterpreterTests.test_kernel_tiling_masks_epilogue_and_rounding) ... skipped 'CPU substitute for the CUDA kernel tests, which run instead on a GPU machine'
+test_wgrad_kernel_prologue_masks_and_transposed_dy (test_fused_mlp.TritonInterpreterTests.test_wgrad_kernel_prologue_masks_and_transposed_dy) ... skipped 'CPU substitute for the CUDA kernel tests, which run instead on a GPU machine'
+test_config_validation_and_old_checkpoints (test_fused_mlp.WiringTests.test_config_validation_and_old_checkpoints) ... ok
+test_fused_mlp_is_bit_identical_to_relu2mlp_fp32_and_bf16 (test_fused_mlp.WiringTests.test_fused_mlp_is_bit_identical_to_relu2mlp_fp32_and_bf16) ... ok
+test_no_grad_uses_the_reference_ops (test_fused_mlp.WiringTests.test_no_grad_uses_the_reference_ops) ... ok
+test_the_function_gets_a_flattened_2d_input (test_fused_mlp.WiringTests.test_the_function_gets_a_flattened_2d_input) ... ok
+test_whole_model_eager_and_compiled_bit_identical (test_fused_mlp.WiringTests.test_whole_model_eager_and_compiled_bit_identical) ... ok
+test_compiled_block_matches_reference_without_graph_break (test_fused_norm.CudaTests.test_compiled_block_matches_reference_without_graph_break) ... ok
+test_kernel_at_the_reference_shape_against_fp64 (test_fused_norm.CudaTests.test_kernel_at_the_reference_shape_against_fp64) ... ok
+test_backward_matches_fp64_autograd (test_fused_norm.OpTests.test_backward_matches_fp64_autograd) ... ok
+test_bf16_backward_within_bf16_rounding_of_fp64 (test_fused_norm.OpTests.test_bf16_backward_within_bf16_rounding_of_fp64) ... ok
+test_forward_is_the_reference_ops (test_fused_norm.OpTests.test_forward_is_the_reference_ops) ... ok
+test_kernel_matches_the_torch_backward (test_fused_norm.TritonInterpreterTests.test_kernel_matches_the_torch_backward) ... skipped 'the CUDA tests check the real kernel'
+test_config_validation_and_old_checkpoints (test_fused_norm.WiringTests.test_config_validation_and_old_checkpoints) ... ok
+test_whole_model_same_loss_and_close_gradients (test_fused_norm.WiringTests.test_whole_model_same_loss_and_close_gradients) ... ok
+test_compiled_decoder_matches_n1_without_graph_break (test_fused_norm_fwd.CudaTests.test_compiled_decoder_matches_n1_without_graph_break) ... ok
+test_kernel_at_the_reference_shape_against_fp64 (test_fused_norm_fwd.CudaTests.test_kernel_at_the_reference_shape_against_fp64) ... ok
+test_backward_matches_fp64_autograd (test_fused_norm_fwd.OpTests.test_backward_matches_fp64_autograd) ... ok
+test_dtype_mismatch_rejected (test_fused_norm_fwd.OpTests.test_dtype_mismatch_rejected) ... ok
+test_forward_matches_fp64_of_the_rounded_sum (test_fused_norm_fwd.OpTests.test_forward_matches_fp64_of_the_rounded_sum) ... ok
+test_same_forward_and_backward_as_n1_on_cpu (test_fused_norm_fwd.OpTests.test_same_forward_and_backward_as_n1_on_cpu) ... ok
+test_kernel_matches_fp64_of_the_rounded_sum (test_fused_norm_fwd.TritonInterpreterTests.test_kernel_matches_fp64_of_the_rounded_sum) ... skipped 'the CUDA tests check the real kernel'
+test_config_validation_and_cli (test_fused_norm_fwd.WiringTests.test_config_validation_and_cli) ... ok
+test_no_grad_uses_the_reference_block (test_fused_norm_fwd.WiringTests.test_no_grad_uses_the_reference_block) ... ok
+test_whole_model_equals_n1 (test_fused_norm_fwd.WiringTests.test_whole_model_equals_n1) ... ok
+test_backward_error_vs_fp64_no_worse_than_the_cat_path (test_fused_qkv.CudaTests.test_backward_error_vs_fp64_no_worse_than_the_cat_path) ... ok
+test_compiled_attention_has_no_cat_and_matches_reference (test_fused_qkv.CudaTests.test_compiled_attention_has_no_cat_and_matches_reference) ... ok
+test_backward_matches_an_fp64_reference (test_fused_qkv.OpTests.test_backward_matches_an_fp64_reference) ... ok
+test_outputs_are_views_of_one_projection (test_fused_qkv.OpTests.test_outputs_are_views_of_one_projection) ... ok
+test_projection_matches_linear_split_fp32_and_bf16 (test_fused_qkv.OpTests.test_projection_matches_linear_split_fp32_and_bf16) ... ok
+test_dx_kernel_reads_three_sources_along_k (test_fused_qkv.TritonInterpreterTests.test_dx_kernel_reads_three_sources_along_k) ... skipped 'the CUDA tests check the real kernel'
+test_config_validation_and_old_checkpoints (test_fused_qkv.WiringTests.test_config_validation_and_old_checkpoints) ... ok
+test_no_grad_and_cache_use_the_reference_split (test_fused_qkv.WiringTests.test_no_grad_and_cache_use_the_reference_split) ... ok
+test_whole_model_eager_and_compiled_bit_identical (test_fused_qkv.WiringTests.test_whole_model_eager_and_compiled_bit_identical) ... ok
+test_case_runs_and_records_time_and_error_per_arm (test_gemm_precision.CudaTests.test_case_runs_and_records_time_and_error_per_arm) ... ok
+test_triton_gemm_matches_fp64_and_fp16_accumulation_costs_accuracy (test_gemm_precision.CudaTests.test_triton_gemm_matches_fp64_and_fp16_accumulation_costs_accuracy) ... ok
+test_available_modes_drop_what_the_environment_lacks (test_gemm_precision.HelperTests.test_available_modes_drop_what_the_environment_lacks) ... ok
+test_case_is_selectable (test_gemm_precision.HelperTests.test_case_is_selectable) ... ok
+test_cublas_flag_is_restored_after_the_call (test_gemm_precision.HelperTests.test_cublas_flag_is_restored_after_the_call) ... ok
+test_error_stats_against_hand_computed_values (test_gemm_precision.HelperTests.test_error_stats_against_hand_computed_values) ... ok
+test_fp16_accumulator_needs_fp16_inputs (test_gemm_precision.HelperTests.test_fp16_accumulator_needs_fp16_inputs) ... ok
+test_inputs_have_the_requested_layout_and_unit_output_scale (test_gemm_precision.HelperTests.test_inputs_have_the_requested_layout_and_unit_output_scale) ... ok
+test_shapes_are_the_mlp_gemms_with_k_equal_rows_for_weight_grads (test_gemm_precision.HelperTests.test_shapes_are_the_mlp_gemms_with_k_equal_rows_for_weight_grads) ... ok
+test_kernel_masks_layouts_and_both_accumulators (test_gemm_precision.TritonInterpreterTests.test_kernel_masks_layouts_and_both_accumulators) ... skipped 'the CUDA tests check the real kernel'
+test_cublas_tile_one_cta (test_inspect_m1_tiles.OccupancyTests.test_cublas_tile_one_cta) ... ok
+test_m1_in_the_row_83_trace (test_inspect_m1_tiles.OccupancyTests.test_m1_in_the_row_83_trace) ... ok
+test_register_limit (test_inspect_m1_tiles.OccupancyTests.test_register_limit) ... ok
+test_waves (test_inspect_m1_tiles.OccupancyTests.test_waves) ... ok
+test_even_path_vs_m1 (test_inspect_m1_tiles.OfflineCompileTests.test_even_path_vs_m1) ... ok
+test_offline_mode_refuses_an_existing_output (test_inspect_m1_tiles.OfflineCompileTests.test_offline_mode_refuses_an_existing_output) ... ok
+test_ncu_csv (test_inspect_m1_tiles.ParserTests.test_ncu_csv) ... ok
+test_ncu_degrades_without_the_tool (test_inspect_m1_tiles.ParserTests.test_ncu_degrades_without_the_tool) ... ok
+test_ptx_facts (test_inspect_m1_tiles.ParserTests.test_ptx_facts) ... ok
+test_resource_usage (test_inspect_m1_tiles.ParserTests.test_resource_usage) ... ok
+test_sass_facts (test_inspect_m1_tiles.ParserTests.test_sass_facts) ... ok
+test_names_are_unique_and_cover_the_candidate (test_inspect_m1_tiles.VariantTests.test_names_are_unique_and_cover_the_candidate) ... ok
+test_specialization_matches_the_launch_strides (test_inspect_m1_tiles.VariantTests.test_specialization_matches_the_launch_strides) ... ok
+test_bf16_mode_casts_fp16_operands_and_keeps_fp32_weights (test_liger_head.DispatchTests.test_bf16_mode_casts_fp16_operands_and_keeps_fp32_weights) ... ok
+test_sum_mode_divides_the_sum_by_the_counted_tokens (test_liger_head.DispatchTests.test_sum_mode_divides_the_sum_by_the_counted_tokens) ... ok
+test_default_mean_mode_flushes_the_non_target_gradient (test_liger_head.EmulatedRealisticTokenCountTests.test_default_mean_mode_flushes_the_non_target_gradient) ... ok
+test_fixed_modes_match_the_fp64_reference (test_liger_head.EmulatedRealisticTokenCountTests.test_fixed_modes_match_the_fp64_reference) ... ok
+test_default_mean_mode_flushes_the_non_target_gradient (test_liger_head.LigerCudaRealisticTokenCountTests.test_default_mean_mode_flushes_the_non_target_gradient) ... ok
+test_fixed_modes_match_the_fp64_reference (test_liger_head.LigerCudaRealisticTokenCountTests.test_fixed_modes_match_the_fp64_reference) ... ok
+test_config_rejects_unknown_modes (test_liger_head.ModelHookTests.test_config_rejects_unknown_modes) ... ok
+test_default_keeps_the_reference_call (test_liger_head.ModelHookTests.test_default_keeps_the_reference_call) ... ok
+test_old_checkpoint_configs_load_with_the_reference_mode (test_liger_head.ModelHookTests.test_old_checkpoint_configs_load_with_the_reference_mode) ... ok
+test_sum_mode_is_used_in_training (test_liger_head.ModelHookTests.test_sum_mode_is_used_in_training) ... ok
+test_validation_keeps_the_reference_call (test_liger_head.ModelHookTests.test_validation_keeps_the_reference_call) ... ok
+test_default_is_allowed_with_any_dtype (test_liger_head.ValidationTests.test_default_is_allowed_with_any_dtype) ... ok
+test_non_default_modes_need_fp16 (test_liger_head.ValidationTests.test_non_default_modes_need_fp16) ... ok
+test_parser_choices_match_the_module (test_liger_head.ValidationTests.test_parser_choices_match_the_module) ... ok
+test_unknown_mode_is_rejected (test_liger_head.ValidationTests.test_unknown_mode_is_rejected) ... ok
+test_invalid_bounds_are_rejected (test_lr_schedule.BoundsTests.test_invalid_bounds_are_rejected) ... ok
+test_shortened_and_mini_cooldowns (test_lr_schedule.BoundsTests.test_shortened_and_mini_cooldowns) ... ok
+test_stop_only_for_a_shortened_decay (test_lr_schedule.BoundsTests.test_stop_only_for_a_shortened_decay) ... ok
+test_unset_options_give_the_reference_bounds (test_lr_schedule.BoundsTests.test_unset_options_give_the_reference_bounds) ... ok
+test_last_update_has_zero_lr (test_lr_schedule.FactorTests.test_last_update_has_zero_lr) ... ok
+test_wsd_lr_with_bounds_matches_an_independent_schedule (test_lr_schedule.FactorTests.test_wsd_lr_with_bounds_matches_an_independent_schedule) ... ok
+test_cli_defaults_and_values (test_lr_schedule.ResumeAndCliTests.test_cli_defaults_and_values) ... ok
+test_resume_requires_the_same_bounds (test_lr_schedule.ResumeAndCliTests.test_resume_requires_the_same_bounds) ... ok
+test_shortened_lr_decay_end_to_end_and_resume (test_lr_schedule.TrainSmokeLrScheduleTests.test_shortened_lr_decay_end_to_end_and_resume) ... ok
+test_detect_replayed_steps (test_make_track_c_report.MakeTrackCReportTests.test_detect_replayed_steps) ... ok
+test_generates_result_json_markdown_and_all_plots_against_baselines_3b (test_make_track_c_report.MakeTrackCReportTests.test_generates_result_json_markdown_and_all_plots_against_baselines_3b) ... ok
+test_handles_not_reached_and_matched_reference (test_make_track_c_report.MakeTrackCReportTests.test_handles_not_reached_and_matched_reference) ... ok
+test_parses_real_target_tracker_output_schema (test_make_track_c_report.MakeTrackCReportTests.test_parses_real_target_tracker_output_schema) ... ok
+test_plot_functions_exercise_all_five_figures_with_mocked_pyplot (test_make_track_c_report.MakeTrackCReportTests.test_plot_functions_exercise_all_five_figures_with_mocked_pyplot) ... ok
+test_contexts_have_the_intended_structure (test_microbench.CodegenVariantTests.test_contexts_have_the_intended_structure) ... ok
+test_fused_backend_computes_the_reference_gradients (test_microbench.CodegenVariantTests.test_fused_backend_computes_the_reference_gradients) ... ok
+test_every_case_is_selectable (test_microbench.InductorFactsTests.test_every_case_is_selectable) ... usage: python -m unittest [-h] --case
+                          {loss-head,mlp,rope,sink,qkv,norm,muon,mlp-inductor,mlp-codegen,gemm-precision}
+                          [--widths WIDTHS [WIDTHS ...]]
+                          [--chunk-mem-consts CHUNK_MEM_CONSTS [CHUNK_MEM_CONSTS ...]]
+                          [--rows ROWS] [--grad-accum GRAD_ACCUM]
+                          [--warmup WARMUP] [--rounds ROUNDS]
+                          [--iters-per-round ITERS_PER_ROUND]
+                          [--compiles COMPILES] [--compile-mode COMPILE_MODE]
+                          [--gemm-backends GEMM_BACKENDS]
+                          [--mlp-layout {2d,3d}]
+                          [--variants {mlp2d,mlp3d,residual3d,model} [{mlp2d,mlp3d,residual3d,model} ...]]
+                          [--seed SEED] --out OUT
+python -m unittest: error: argument --variants: invalid choice: 'nope' (choose from 'mlp2d', 'mlp3d', 'residual3d', 'model')
+usage: python -m unittest [-h] --case
+                          {loss-head,mlp,rope,sink,qkv,norm,muon,mlp-inductor,mlp-codegen,gemm-precision}
+                          [--widths WIDTHS [WIDTHS ...]]
+                          [--chunk-mem-consts CHUNK_MEM_CONSTS [CHUNK_MEM_CONSTS ...]]
+                          [--rows ROWS] [--grad-accum GRAD_ACCUM]
+                          [--warmup WARMUP] [--rounds ROUNDS]
+                          [--iters-per-round ITERS_PER_ROUND]
+                          [--compiles COMPILES] [--compile-mode COMPILE_MODE]
+                          [--gemm-backends GEMM_BACKENDS]
+                          [--mlp-layout {2d,3d}]
+                          [--variants {mlp2d,mlp3d,residual3d,model} [{mlp2d,mlp3d,residual3d,model} ...]]
+                          [--seed SEED] --out OUT
+python -m unittest: error: argument --mlp-layout: invalid choice: '4d' (choose from '2d', '3d')
+ok
+test_package_versions_come_from_metadata (test_microbench.InductorFactsTests.test_package_versions_come_from_metadata) ... ok
+test_relu2_backward_in_a_template_epilogue (test_microbench.InductorFactsTests.test_relu2_backward_in_a_template_epilogue) ... ok
+test_separate_relu2_kernel_after_an_extern_gemm (test_microbench.InductorFactsTests.test_separate_relu2_kernel_after_an_extern_gemm) ... ok
+test_orders_rotate_so_each_arm_leads_once (test_microbench.InterleavingTests.test_orders_rotate_so_each_arm_leads_once) ... ok
+test_output_path_must_be_fresh (test_microbench.InterleavingTests.test_output_path_must_be_fresh) ... ok
+test_warmup_then_rounds_in_rotated_order (test_microbench.InterleavingTests.test_warmup_then_rounds_in_rotated_order) ... ok
+test_mlp_case (test_microbench.KernelCaseCudaTests.test_mlp_case) ... ok
+test_mlp_codegen_case_writes_code_and_facts (test_microbench.KernelCaseCudaTests.test_mlp_codegen_case_writes_code_and_facts) ... .venv/lib/python3.12/site-packages/torch/_dynamo/pgo.py:525: UserWarning: dynamo_pgo force disabled by torch._inductor.config.force_disable_caches
+  warn_once(
+.venv/lib/python3.12/site-packages/torch/_dynamo/pgo.py:525: UserWarning: dynamo_pgo force disabled by torch._inductor.config.force_disable_caches
+  warn_once(
+.venv/lib/python3.12/site-packages/torch/_dynamo/pgo.py:525: UserWarning: dynamo_pgo force disabled by torch._inductor.config.force_disable_caches
+  warn_once(
+.venv/lib/python3.12/site-packages/torch/_dynamo/pgo.py:525: UserWarning: dynamo_pgo force disabled by torch._inductor.config.force_disable_caches
+  warn_once(
+fc1_da_fp16_fp32acc_cublas         median    0.087 ms  IQR  0.000    46.3 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+fc1_da_fp16_fp16acc_cublas         median    0.065 ms  IQR  0.001    61.9 TFLOP/s  rel_fro 9.65e-04  nonfinite 0
+fc1_da_fp16_fp32acc_triton         median    0.098 ms  IQR  0.002    41.0 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+fc1_da_fp16_fp16acc_triton         median    0.076 ms  IQR  0.002    52.8 TFLOP/s  rel_fro 1.32e-03  nonfinite 0
+fc1_da_fp16_fp16acc_p4_triton      median    0.071 ms  IQR  0.001    57.1 TFLOP/s  rel_fro 6.39e-04  nonfinite 0
+fc1_da_fp16_fp16acc_p8_triton      median    0.078 ms  IQR  0.001    51.8 TFLOP/s  rel_fro 8.28e-04  nonfinite 0
+fc1_da_bf16_fp32acc_cublas         median    0.084 ms  IQR  0.000    47.9 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+fc1_da_bf16_fp32acc_triton         median    0.093 ms  IQR  0.001    43.2 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+fc2_dx_fp16_fp32acc_cublas         median    0.124 ms  IQR  0.002    32.4 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+fc2_dx_fp16_fp16acc_cublas         median    0.049 ms  IQR  0.002    82.7 TFLOP/s  rel_fro 2.05e-03  nonfinite 0
+fc2_dx_fp16_fp32acc_triton         median    0.102 ms  IQR  0.001    39.3 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+fc2_dx_fp16_fp16acc_triton         median    0.077 ms  IQR  0.000    52.4 TFLOP/s  rel_fro 2.88e-03  nonfinite 0
+fc2_dx_fp16_fp16acc_p4_triton      median    0.078 ms  IQR  0.003    51.4 TFLOP/s  rel_fro 6.39e-04  nonfinite 0
+fc2_dx_fp16_fp16acc_p8_triton      median    0.078 ms  IQR  0.002    51.7 TFLOP/s  rel_fro 8.69e-04  nonfinite 0
+fc2_dx_bf16_fp32acc_cublas         median    0.127 ms  IQR  0.002    31.7 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+fc2_dx_bf16_fp32acc_triton         median    0.100 ms  IQR  0.000    40.4 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+dW2_fp16_fp32acc_cublas            median    0.092 ms  IQR  0.002    43.7 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+dW2_fp16_fp16acc_cublas            median    0.051 ms  IQR  0.001    78.8 TFLOP/s  rel_fro 1.20e-03  nonfinite 0
+dW2_fp16_fp32acc_triton            median    0.096 ms  IQR  0.001    42.1 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+dW2_fp16_fp16acc_triton            median    0.070 ms  IQR  0.001    57.5 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+dW2_fp16_fp16acc_p4_triton         median    0.073 ms  IQR  0.000    55.1 TFLOP/s  rel_fro 6.40e-04  nonfinite 0
+dW2_fp16_fp16acc_p8_triton         median    0.069 ms  IQR  0.001    58.3 TFLOP/s  rel_fro 8.70e-04  nonfinite 0
+dW2_bf16_fp32acc_cublas            median    0.089 ms  IQR  0.002    45.5 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+dW2_bf16_fp32acc_triton            median    0.092 ms  IQR  0.002    44.0 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+dW1_fp16_fp32acc_cublas            median    0.082 ms  IQR  0.001    49.2 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+dW1_fp16_fp16acc_cublas            median    0.053 ms  IQR  0.001    76.6 TFLOP/s  rel_fro 1.20e-03  nonfinite 0
+dW1_fp16_fp32acc_triton            median    0.096 ms  IQR  0.000    41.8 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+dW1_fp16_fp16acc_triton            median    0.072 ms  IQR  0.003    56.0 TFLOP/s  rel_fro 1.67e-03  nonfinite 0
+dW1_fp16_fp16acc_p4_triton         median    0.072 ms  IQR  0.001    55.9 TFLOP/s  rel_fro 6.40e-04  nonfinite 0
+dW1_fp16_fp16acc_p8_triton         median    0.069 ms  IQR  0.001    58.7 TFLOP/s  rel_fro 8.67e-04  nonfinite 0
+dW1_bf16_fp32acc_cublas            median    0.091 ms  IQR  0.004    44.5 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+dW1_bf16_fp32acc_triton            median    0.095 ms  IQR  0.005    42.5 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+square4096_fp16_fp32acc_cublas     median    2.007 ms  IQR  0.037    68.5 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+square4096_fp16_fp16acc_cublas     median    1.030 ms  IQR  0.020   133.5 TFLOP/s  rel_fro 3.32e-03  nonfinite 0
+square4096_fp16_fp32acc_triton     median    1.960 ms  IQR  0.037    70.1 TFLOP/s  rel_fro 2.08e-04  nonfinite 0
+square4096_fp16_fp16acc_triton     median    1.152 ms  IQR  0.008   119.3 TFLOP/s  rel_fro 3.32e-03  nonfinite 0
+square4096_fp16_fp16acc_p4_triton  median    1.197 ms  IQR  0.021   114.8 TFLOP/s  rel_fro 8.68e-04  nonfinite 0
+square4096_fp16_fp16acc_p8_triton  median    1.175 ms  IQR  0.024   117.0 TFLOP/s  rel_fro 1.20e-03  nonfinite 0
+square4096_bf16_fp32acc_cublas     median    2.004 ms  IQR  0.039    68.6 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+square4096_bf16_fp32acc_triton     median    1.855 ms  IQR  0.039    74.1 TFLOP/s  rel_fro 1.66e-03  nonfinite 0
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+fwd_reference                        median    0.650 ms  IQR  0.001  n=2  transient 0.065 GiB
+fwd_fused                            median    0.643 ms  IQR  0.006  n=2  transient 0.065 GiB
+fwdbwd_reference                     median    1.812 ms  IQR  0.003  n=2  transient 0.072 GiB
+fwdbwd_fused                         median    1.716 ms  IQR  0.001  n=2  transient 0.068 GiB
+fwdbwd_fused_prologue                median    1.656 ms  IQR  0.002  n=2  transient 0.068 GiB
+fwdbwd_reference_triton_gemms        median    1.824 ms  IQR  0.002  n=2  transient 0.072 GiB
+da_gemm_only_cublas                  median    0.256 ms  IQR  0.000  n=2  transient 0.023 GiB
+da_reference_composition_compiled    median    0.378 ms  IQR  0.003  n=2  transient 0.029 GiB
+da_fused_kernel                      median    0.297 ms  IQR  0.002  n=2  transient 0.273 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+fwd_reference                        median    0.650 ms  IQR  0.002  n=2  transient 0.065 GiB
+fwd_fused                            median    0.647 ms  IQR  0.008  n=2  transient 0.065 GiB
+fwdbwd_reference                     median    1.817 ms  IQR  0.009  n=2  transient 0.072 GiB
+fwdbwd_fused                         median    1.714 ms  IQR  0.003  n=2  transient 0.068 GiB
+fwdbwd_fused_prologue                median    1.658 ms  IQR  0.001  n=2  transient 0.068 GiB
+fwdbwd_reference_triton_gemms        median    1.827 ms  IQR  0.000  n=2  transient 0.072 GiB
+da_gemm_only_cublas                  median    0.259 ms  IQR  0.003  n=2  transient 0.023 GiB
+da_reference_composition_compiled    median    0.375 ms  IQR  0.003  n=2  transient 0.023 GiB
+da_fused_kernel                      median    0.301 ms  IQR  0.001  n=2  transient 0.023 GiB
+fwdbwd_fused_unflattened             median    1.772 ms  IQR  0.004  n=2  transient 0.066 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+{"variant": "mlp2d", "backend": "reference", "codes": [{"file": "mlp2d_reference_0.py", "kind": "forward", "kernels": 3, "large_elementwise": [{"name": "triton_poi_fused__to_copy_pow_relu_2", "source_nodes": ["relu", "h_1", "linear_1"], "aten": ["aten.relu", "aten._to_copy", "aten.pow"], "xnumel": 12582912}], "large_inputs": []}, {"file": "mlp2d_reference_1.py", "kind": "backward", "kernels": 5, "large_elementwise": [{"name": "triton_poi_fused__to_copy_mul_pow_relu_threshold_backward_1", "source_nodes": ["relu", "h_1"], "aten": ["aten._to_copy", "aten.relu", "aten.pow", "aten.mul", "aten.threshold_backward"], "xnumel": 12582912}], "large_inputs": [{"name": "mm", "shape": [4096, 3072], "numel": 12582912}, {"name": "convert_element_type_7", "shape": [4096, 3072], "numel": 12582912}]}], "transient_gib": 0.0890045166015625, "n": 1, "median_ms": 2.069472074508667, "q1_ms": 2.069472074508667, "q3_ms": 2.069472074508667, "iqr_ms": 0.0, "min_ms": 2.069472074508667, "max_ms": 2.069472074508667}
+{"variant": "mlp2d", "backend": "fused", "codes": [{"file": "mlp2d_fused_0.py", "kind": "forward", "kernels": 3, "large_elementwise": [{"name": "triton_poi_fused__to_copy_pow_relu_2", "source_nodes": ["y"], "aten": ["aten.relu", "aten._to_copy", "aten.pow"], "xnumel": 12582912}], "large_inputs": []}, {"file": "mlp2d_fused_1.py", "kind": "backward", "kernels": 4, "large_elementwise": [], "large_inputs": [{"name": "mm", "shape": [4096, 3072], "numel": 12582912}, {"name": "convert_element_type_7", "shape": [4096, 3072], "numel": 12582912}]}], "transient_gib": 0.0890045166015625, "n": 1, "median_ms": 1.9824639558792114, "q1_ms": 1.9824639558792114, "q3_ms": 1.9824639558792114, "iqr_ms": 0.0, "min_ms": 1.9824639558792114, "max_ms": 1.9824639558792114}ok
+test_mlp_inductor_case_records_the_generated_code (test_microbench.KernelCaseCudaTests.test_mlp_inductor_case_records_the_generated_code) ... .venv/lib/python3.12/site-packages/torch/_dynamo/pgo.py:525: UserWarning: dynamo_pgo force disabled by torch._inductor.config.force_disable_caches
+  warn_once(
+.venv/lib/python3.12/site-packages/torch/_dynamo/pgo.py:525: UserWarning: dynamo_pgo force disabled by torch._inductor.config.force_disable_caches
+  warn_once(
+ok
+test_qkv_norm_and_muon_cases (test_microbench.KernelCaseCudaTests.test_qkv_norm_and_muon_cases) ... ok
+test_rope_case (test_microbench.KernelCaseCudaTests.test_rope_case) ... ok
+test_sink_case (test_microbench.KernelCaseCudaTests.test_sink_case) ... ok
+test_small_loss_head_benchmark_runs_and_records_every_arm (test_microbench.LossHeadCudaTests.test_small_loss_head_benchmark_runs_and_records_every_arm) ... ok
+test_single_value_and_empty_input (test_microbench.StatisticsTests.test_single_value_and_empty_input) ... ok
+test_summary_of_known_values (test_microbench.StatisticsTests.test_summary_of_known_values) ... ok
+test_small_run_in_a_fresh_process (test_microbench_m1_tiles.CudaRunTests.test_small_run_in_a_fresh_process) ... ok
+test_arguments (test_microbench_m1_tiles.PlanTests.test_arguments) ... usage: python -m unittest [-h] [--rows ROWS] [--inner INNER] [--warmup WARMUP]
+                          [--rounds ROUNDS]
+                          [--iters-per-round ITERS_PER_ROUND] [--seed SEED]
+                          --out OUT
+python -m unittest: error: --rows must be a multiple of 128 and --inner >= 1
+ok
+test_autotuner_facts (test_microbench_m1_tiles.PlanTests.test_autotuner_facts) ... ok
+test_column_major_group (test_microbench_m1_tiles.PlanTests.test_column_major_group) ... ok
+test_per_call (test_microbench_m1_tiles.PlanTests.test_per_call) ... ok
+test_plan_covers_both_directions_and_the_comparisons (test_microbench_m1_tiles.PlanTests.test_plan_covers_both_directions_and_the_comparisons) ... ok
+test_repeat_calls (test_microbench_m1_tiles.PlanTests.test_repeat_calls) ... ok
+test_every_case_is_selectable_and_registered (test_microbench_step2a.ArgumentTests.test_every_case_is_selectable_and_registered) ... ok
+test_output_path_must_be_fresh (test_microbench_step2a.ArgumentTests.test_output_path_must_be_fresh) ... ok
+test_relative_difference (test_microbench_step2a.ArgumentTests.test_relative_difference) ... ok
+test_tile_names_are_unique (test_microbench_step2a.ArgumentTests.test_tile_names_are_unique) ... ok
+test_loss_head_case (test_microbench_step2a.CaseCudaTests.test_loss_head_case) ... ok
+test_mlp_case (test_microbench_step2a.CaseCudaTests.test_mlp_case) ... ok
+test_mlp_tiles_case (test_microbench_step2a.CaseCudaTests.test_mlp_tiles_case) ... ok
+test_norm_case (test_microbench_step2a.CaseCudaTests.test_norm_case) ... ok
+test_example_file_parses_and_has_only_known_keys (test_modal_config.EnvParsingTests.test_example_file_parses_and_has_only_known_keys) ... ok
+test_parses_comments_export_and_quotes (test_modal_config.EnvParsingTests.test_parses_comments_export_and_quotes) ... ok
+test_rejects_malformed_lines (test_modal_config.EnvParsingTests.test_rejects_malformed_lines) ... ok
+test_app_defines_the_functions_without_network (test_modal_config.ModalAppDefinitionTests.test_app_defines_the_functions_without_network) ... skipped 'modal client not installed'
+test_launched_revision_reaches_the_container_environment (test_modal_config.ModalAppDefinitionTests.test_launched_revision_reaches_the_container_environment) ... skipped 'modal client not installed'
+test_suite_runs_detached_and_a_lost_client_is_reported (test_modal_config.ModalAppDefinitionTests.test_suite_runs_detached_and_a_lost_client_is_reported) ... skipped 'modal client not installed'
+test_image_pins_match_install_script (test_modal_config.PinTests.test_image_pins_match_install_script) ... ok
+test_image_requirements_match_requirements_file (test_modal_config.PinTests.test_image_requirements_match_requirements_file) ... ok
+test_credentials_never_leave_the_local_client (test_modal_config.SettingsTests.test_credentials_never_leave_the_local_client) ... ok
+test_missing_file_gives_defaults (test_modal_config.SettingsTests.test_missing_file_gives_defaults) ... ok
+test_precedence_environ_over_file_over_container_over_defaults (test_modal_config.SettingsTests.test_precedence_environ_over_file_over_container_over_defaults) ... ok
+test_profile_environment_keeps_non_empty_profile_keys (test_modal_config.SettingsTests.test_profile_environment_keeps_non_empty_profile_keys) ... ok
+test_run_names_are_single_safe_components (test_modal_config.SettingsTests.test_run_names_are_single_safe_components) ... ok
+test_only_source_files_and_their_directories_are_uploaded (test_modal_config.SourceUploadFilterTests.test_only_source_files_and_their_directories_are_uploaded) ... ok
+test_scratch_files_and_secrets_are_skipped (test_modal_config.SourceUploadFilterTests.test_scratch_files_and_secrets_are_skipped) ... ok
+test_without_git_falls_back_to_the_static_filter (test_modal_config.SourceUploadFilterTests.test_without_git_falls_back_to_the_static_filter) ... ok
+test_code_and_frozen_references_are_uploaded (test_modal_config.UploadFilterTests.test_code_and_frozen_references_are_uploaded) ... ok
+test_secrets_outputs_and_checkpoints_are_not_uploaded (test_modal_config.UploadFilterTests.test_secrets_outputs_and_checkpoints_are_not_uploaded) ... ok
+test_checkpoints_move_between_modes (test_muon_buckets.MergedBucketTests.test_checkpoints_move_between_modes) ... ok
+test_fewer_buckets_each_of_one_shape (test_muon_buckets.MergedBucketTests.test_fewer_buckets_each_of_one_shape) ... ok
+test_merged_buckets_give_the_same_updates (test_muon_buckets.MergedBucketTests.test_merged_buckets_give_the_same_updates) ... ok
+test_newton_schulz_commutes_with_transposition (test_muon_buckets.MergedBucketTests.test_newton_schulz_commutes_with_transposition) ... ok
+test_corrupt_reference_or_tokenizer_is_rejected_before_hub_access (test_prepare_data.PreparationTests.test_corrupt_reference_or_tokenizer_is_rejected_before_hub_access) ... ok
+test_final_sha_guard_remains_after_incremental_match (test_prepare_data.PreparationTests.test_final_sha_guard_remains_after_incremental_match) ... ok
+test_first_mismatch_stops_within_first_batch_before_training_bytes (test_prepare_data.PreparationTests.test_first_mismatch_stops_within_first_batch_before_training_bytes) ... ok
+test_incompatible_datasets_is_rejected_before_hub_access (test_prepare_data.PreparationTests.test_incompatible_datasets_is_rejected_before_hub_access) ... ok
+test_l2_and_l3_read_only_projected_text_with_bounded_buffering (test_prepare_data.PreparationTests.test_l2_and_l3_read_only_projected_text_with_bounded_buffering) ... ok
+test_matching_reference_drops_document_tail_before_training (test_prepare_data.PreparationTests.test_matching_reference_drops_document_tail_before_training) ... 
+{"variant": "residual3d", "backend": "reference", "codes": [{"file": "residual3d_reference_0.py", "kind": "forward", "kernels": 5, "large_elementwise": [{"name": "triton_poi_fused__to_copy_pow_relu_2", "source_nodes": ["relu", "h_1", "linear_1"], "aten": ["aten.relu", "aten._to_copy", "aten.pow"], "xnumel": 12582912}], "large_inputs": []}, {"file": "residual3d_reference_1.py", "kind": "backward", "kernels": 6, "large_elementwise": [{"name": "triton_poi_fused__to_copy_mul_pow_relu_threshold_backward_1", "source_nodes": ["relu_1", "h_3"], "aten": ["aten._to_copy", "aten.relu", "aten.pow", "aten.mul", "aten.threshold_backward"], "xnumel": 12582912}], "large_inputs": [{"name": "mm", "shape": [4096, 3072], "numel": 12582912}, {"name": "view_2", "shape": [4096, 3072], "numel": 12582912}, {"name": "mm_2", "shape": [4096, 3072], "numel": 12582912}, {"name": "view_6", "shape": [4096, 3072], "numel": 12582912}]}], "transient_gib": 0.152984619140625, "n": 1, "median_ms": 3.7744638919830322, "q1_ms": 3.7744638919830322, "q3_ms": 3.7744638919830322, "iqr_ms": 0.0, "min_ms": 3.7744638919830322, "max_ms": 3.7744638919830322}
+{"variant": "residual3d", "backend": "fused", "codes": [{"file": "residual3d_fused_0.py", "kind": "forward", "kernels": 5, "large_elementwise": [{"name": "triton_poi_fused__to_copy_pow_relu_2", "source_nodes": ["y"], "aten": ["aten.relu", "aten._to_copy", "aten.pow"], "xnumel": 12582912}], "large_inputs": []}, {"file": "residual3d_fused_1.py", "kind": "backward", "kernels": 5, "large_elementwise": [], "large_inputs": [{"name": "mm", "shape": [4096, 3072], "numel": 12582912}, {"name": "convert_element_type_7", "shape": [4096, 3072], "numel": 12582912}, {"name": "mm_2", "shape": [4096, 3072], "numel": 12582912}, {"name": "convert_element_type_17", "shape": [4096, 3072], "numel": 12582912}]}], "transient_gib": 0.152984619140625, "n": 1, "median_ms": 3.7365760803222656, "q1_ms": 3.7365760803222656, "q3_ms": 3.7365760803222656, "iqr_ms": 0.0, "min_ms": 3.7365760803222656, "max_ms": 3.7365760803222656}
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+{"compile": 0, "backward_extern_mm_calls": 4, "backward_template_kernels": [], "relu2_backward_kernels": ["triton_poi_fused__to_copy_mul_pow_relu_threshold_backward_1"], "relu2_backward_in_template_epilogue": false, "relu2_backward_separate_kernel": true, "codes": 2, "n": 1, "median_ms": 2.0899839401245117, "q1_ms": 2.0899839401245117, "q3_ms": 2.0899839401245117, "iqr_ms": 0.0, "min_ms": 2.0899839401245117, "max_ms": 2.0899839401245117}
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+{"compile": 0, "backward_extern_mm_calls": 4, "backward_template_kernels": [], "relu2_backward_kernels": ["triton_poi_fused__to_copy_mul_pow_relu_threshold_backward_1"], "relu2_backward_in_template_epilogue": false, "relu2_backward_separate_kernel": true, "codes": 2, "n": 1, "median_ms": 2.1473278999328613, "q1_ms": 2.1473278999328613, "q3_ms": 2.1473278999328613, "iqr_ms": 0.0, "min_ms": 2.1473278999328613, "max_ms": 2.1473278999328613}
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+fwdbwd_reference                     median    0.422 ms  IQR  0.018  n=2  transient 0.020 GiB
+fwdbwd_fused                         median    0.439 ms  IQR  0.003  n=2  transient 0.020 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+fwdbwd_reference                     median    0.304 ms  IQR  0.005  n=2  transient 0.020 GiB
+fwdbwd_fused                         median    0.348 ms  IQR  0.009  n=2  transient 0.015 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+step_shape                           median   31.644 ms  IQR  0.227  n=2  transient 0.828 GiB
+step_merged                          median   30.510 ms  IQR  0.161  n=2  transient 1.192 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+fwdbwd_reference                     median    0.344 ms  IQR  0.013  n=2  transient 0.016 GiB
+fwdbwd_pairswap                      median    0.303 ms  IQR  0.008  n=2  transient 0.016 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+global_fwdbwd_recompute              median    0.814 ms  IQR  0.001  n=2  transient 0.026 GiB
+global_fwdbwd_flash                  median    0.812 ms  IQR  0.001  n=2  transient 0.026 GiB
+local_fwdbwd_recompute               median    0.477 ms  IQR  0.010  n=2  transient 0.026 GiB
+local_fwdbwd_flash                   median    0.455 ms  IQR  0.002  n=2  transient 0.026 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+P1024_C1                             median    0.785 ms  IQR  0.097  n=4  transient 0.083 GiB
+P1024_C4                             median    0.669 ms  IQR  0.033  n=4  transient 0.083 GiB
+P32768_C1                            median   18.131 ms  IQR  0.020  n=4  transient 0.164 GiB
+P32768_C4                            median    7.313 ms  IQR  0.033  n=4  transient 0.174 GiB
+steady-state microbenchmark (warm-up, synchronize, repeat); not end-to-end
+
+PASS: frozen validation SHA256 53bd2ef52e4c723076e10644a8799e7283ee81f7b1beed196edc44581e88d6db
+
+PASS: frozen validation SHA256 53bd2ef52e4c723076e10644a8799e7283ee81f7b1beed196edc44581e88d6db
+ok
+test_progressive_ready_records_follow_verified_document_boundaries (test_prepare_data.PreparationTests.test_progressive_ready_records_follow_verified_document_boundaries) ... ok
+test_shuffle_explicitly_uses_ten_input_shards (test_prepare_data.PreparationTests.test_shuffle_explicitly_uses_ten_input_shards) ... ok
+test_standalone_defaults_use_both_bundled_references (test_prepare_data.PreparationTests.test_standalone_defaults_use_both_bundled_references) ... ok
+test_validation_only_resolves_no_l3_and_creates_no_training_metadata (test_prepare_data.PreparationTests.test_validation_only_resolves_no_l3_and_creates_no_training_metadata) ... ok
+test_changed_tokenizer_is_rejected_even_when_metadata_matches (test_prepared_validation.PreparedValidationTests.test_changed_tokenizer_is_rejected_even_when_metadata_matches) ... ok
+test_metadata_tokenizer_hash_check_is_retained (test_prepared_validation.PreparedValidationTests.test_metadata_tokenizer_hash_check_is_retained) ... ok
+test_normal_training_rejects_bad_validation_before_cuda_access (test_prepared_validation.PreparedValidationTests.test_normal_training_rejects_bad_validation_before_cuda_access) ... ok
+test_progressive_validation_waits_then_checks_complete_bytes (test_prepared_validation.PreparedValidationTests.test_progressive_validation_waits_then_checks_complete_bytes) ... ok
+test_same_length_changed_validation_cannot_supply_its_own_hash (test_prepared_validation.PreparedValidationTests.test_same_length_changed_validation_cannot_supply_its_own_hash) ... ok
+test_valid_data_keeps_existing_metadata_and_resume_fingerprint (test_prepared_validation.PreparedValidationTests.test_valid_data_keeps_existing_metadata_and_resume_fingerprint) ... ok
+test_validation_cannot_be_omitted_or_shortened_in_metadata (test_prepared_validation.PreparedValidationTests.test_validation_cannot_be_omitted_or_shortened_in_metadata) ... ok
+test_validation_only_exits_before_device_or_output_initialization (test_prepared_validation.PreparedValidationTests.test_validation_only_exits_before_device_or_output_initialization) ... ok
+test_validation_only_flag_is_explicit (test_prepared_validation.PreparedValidationTests.test_validation_only_flag_is_explicit) ... ok
+test_launchers_share_the_track_c_option_block (test_profiling.LauncherTests.test_launchers_share_the_track_c_option_block) ... ok
+test_new_flags_keep_reference_defaults (test_profiling.LauncherTests.test_new_flags_keep_reference_defaults) ... ok
+test_profile_launcher_uses_the_reference_flags (test_profiling.LauncherTests.test_profile_launcher_uses_the_reference_flags) ... ok
+test_invalid_configuration_is_rejected (test_profiling.ProfilerTests.test_invalid_configuration_is_rejected) ... ok
+test_off_mode_is_a_no_op_and_writes_nothing (test_profiling.ProfilerTests.test_off_mode_is_a_no_op_and_writes_nothing) ... ok
+test_process_age_is_available_on_linux (test_profiling.ProfilerTests.test_process_age_is_available_on_linux) ... ok
+test_sync_mode_accumulates_nested_and_repeated_regions (test_profiling.ProfilerTests.test_sync_mode_accumulates_nested_and_repeated_regions) ... ok
+test_trace_mode_captures_only_the_requested_window (test_profiling.ProfilerTests.test_trace_mode_captures_only_the_requested_window) ... ok
+test_unbalanced_regions_are_errors (test_profiling.ProfilerTests.test_unbalanced_regions_are_errors) ... ok
+test_revision_is_the_checkout_head_or_the_launched_commit (test_profiling.RevisionTests.test_revision_is_the_checkout_head_or_the_launched_commit) ... ok
+test_without_a_checkout_the_launcher_revision_is_used (test_profiling.RevisionTests.test_without_a_checkout_the_launcher_revision_is_used) ... ok
+test_schedule_satisfies_trainer_cycle_checks (test_profiling.SmokeDataTests.test_schedule_satisfies_trainer_cycle_checks) ... ok
+test_smoke_directory_passes_the_real_data_checks (test_profiling.SmokeDataTests.test_smoke_directory_passes_the_real_data_checks) ... ok
+test_smoke_tokens_keep_the_sampled_softmax_sampled (test_profiling.SmokeDataTests.test_smoke_tokens_keep_the_sampled_softmax_sampled) ... ok
+test_negative_skip_is_rejected (test_profiling.SummarizeTests.test_negative_skip_is_rejected) ... ok
+test_region_only_in_skipped_steps_has_no_steady_stats (test_profiling.SummarizeTests.test_region_only_in_skipped_steps_has_no_steady_stats) ... ok
+test_skipped_steps_are_excluded_from_steady_statistics (test_profiling.SummarizeTests.test_skipped_steps_are_excluded_from_steady_statistics) ... ok
+test_bit_identical_to_reference_forward_and_backward (test_rope_pairswap.PairSwapTests.test_bit_identical_to_reference_forward_and_backward) ... ok
+test_eval_mode_runs_the_reference_code (test_rope_pairswap.PairSwapTests.test_eval_mode_runs_the_reference_code) ... ok
+test_matches_an_independent_complex_rotation (test_rope_pairswap.PairSwapTests.test_matches_an_independent_complex_rotation) ... ok
+test_model_state_dict_and_config (test_rope_pairswap.PairSwapTests.test_model_state_dict_and_config) ... ok
+test_pairs_are_adjacent_elements (test_rope_pairswap.PairSwapTests.test_pairs_are_adjacent_elements) ... ok
+test_swap_pairs_is_its_own_inverse (test_rope_pairswap.PairSwapTests.test_swap_pairs_is_its_own_inverse) ... ok
+test_transposed_incoming_gradient_gives_identical_values (test_rope_pairswap.PairSwapTests.test_transposed_incoming_gradient_gives_identical_values) ... ok
+test_dry_run_flags_bad_train_flags_and_existing_outputs (test_run_suite.CommandTests.test_dry_run_flags_bad_train_flags_and_existing_outputs) ... usage: train.py [-h] --data-dir DATA_DIR [--out-dir OUT_DIR]
+                [--validate-data-only] [--stage1-tokens STAGE1_TOKENS]
+                [--decay-tokens DECAY_TOKENS]
+                [--mix-start-tokens MIX_START_TOKENS]
+                [--micro-batch MICRO_BATCH] [--grad-accum GRAD_ACCUM]
+                [--seq-len SEQ_LEN] [--lr LR] [--muon-lr MUON_LR]
+                [--muon-momentum MUON_MOMENTUM]
+                [--muon-ns-steps MUON_NS_STEPS]
+                [--warmup-tokens WARMUP_TOKENS] [--weight-decay WEIGHT_DECAY]
+                [--beta1 BETA1] [--beta2 BETA2] [--grad-clip GRAD_CLIP]
+                [--eval-interval EVAL_INTERVAL]
+                [--eval-sequences EVAL_SEQUENCES]
+                [--save-interval SAVE_INTERVAL] [--log-interval LOG_INTERVAL]
+                [--attn {auto,flash,sdpa}]
+                [--loss-backend {auto,torch,liger,chunked}]
+                [--sampled-softmax {pr360,off}]
+                [--full-softmax-at-decay | --no-full-softmax-at-decay]
+                [--compile | --no-compile]
+                [--compile-mode {default,max-autotune,max-autotune-no-cudagraphs}]
+                [--split-compile | --no-split-compile]
+                [--liger-chunk-mem-const LIGER_CHUNK_MEM_CONST]
+                [--sampled-fp32-weight | --no-sampled-fp32-weight]
+                [--mlp-backend {reference,fused,fused_prologue,fused_fp16acc,fused_fp16acc_even}]
+                [--qkv-backend {reference,fused}]
+                [--norm-backend {reference,fused,fused_fwd}]
+                [--muon-buckets {shape,merged}]
+                [--rope-impl {reference,pairswap}]
+                [--attn-sink-rowsum {recompute,flash}]
+                [--target-val-loss TARGET_VAL_LOSS] [--stop-on-target]
+                [--compiled-eval | --no-compiled-eval]
+                [--fp16-accum | --no-fp16-accum]
+                [--fp16-accum-mode {all,forward}]
+                [--liger-fp16-mode {default,sum,bf16}]
+                [--eval-dtype {train,bf16,fp16,fp32}]
+                [--lr-decay-start-step LR_DECAY_START_STEP]
+                [--lr-decay-end-step LR_DECAY_END_STEP] [--n-layers N_LAYERS]
+                [--d-ff D_FF] [--ple-dim PLE_DIM]
+                [--attention-pattern ATTENTION_PATTERN]
+                [--grad-scaler-init-scale GRAD_SCALER_INIT_SCALE]
+                [--grad-checkpointing] [--ce-chunk-size CE_CHUNK_SIZE]
+                [--device DEVICE] [--dtype {auto,bf16,fp16,fp32}]
+                [--seed SEED] [--resume RESUME] [--profile {off,sync,trace}]
+                [--profile-skip-steps PROFILE_SKIP_STEPS]
+                [--profile-trace-start PROFILE_TRACE_START]
+                [--profile-trace-steps PROFILE_TRACE_STEPS]
+                [--max-steps MAX_STEPS] [--force-candidates FORCE_CANDIDATES]
+train.py: error: unrecognized arguments: --no-such-flag
+ok
+test_dry_run_rejects_bad_microbench_arguments (test_run_suite.CommandTests.test_dry_run_rejects_bad_microbench_arguments) ... usage: python -m unittest [-h] --case
+                          {loss-head,mlp,rope,sink,qkv,norm,muon,mlp-inductor,mlp-codegen,gemm-precision}
+                          [--widths WIDTHS [WIDTHS ...]]
+                          [--chunk-mem-consts CHUNK_MEM_CONSTS [CHUNK_MEM_CONSTS ...]]
+                          [--rows ROWS] [--grad-accum GRAD_ACCUM]
+                          [--warmup WARMUP] [--rounds ROUNDS]
+                          [--iters-per-round ITERS_PER_ROUND]
+                          [--compiles COMPILES] [--compile-mode COMPILE_MODE]
+                          [--gemm-backends GEMM_BACKENDS]
+                          [--mlp-layout {2d,3d}]
+                          [--variants {mlp2d,mlp3d,residual3d,model} [{mlp2d,mlp3d,residual3d,model} ...]]
+                          [--seed SEED] --out OUT
+python -m unittest: error: argument --case: invalid choice: 'nope' (choose from 'loss-head', 'mlp', 'rope', 'sink', 'qkv', 'norm', 'muon', 'mlp-inductor', 'mlp-codegen', 'gemm-precision')
+ok
+test_launcher_variables_match_profile_sh (test_run_suite.CommandTests.test_launcher_variables_match_profile_sh) ... ok
+test_microbench_output_goes_to_the_step_directory (test_run_suite.CommandTests.test_microbench_output_goes_to_the_step_directory) ... ok
+test_profile_environment_adds_smoke_args_paths_and_cold_cache (test_run_suite.CommandTests.test_profile_environment_adds_smoke_args_paths_and_cold_cache) ... ok
+test_train_argv_reflects_track_c_variables (test_run_suite.CommandTests.test_train_argv_reflects_track_c_variables) ... ok
+test_no_wait_when_already_cool (test_run_suite.CooldownTests.test_no_wait_when_already_cool) ... ok
+test_plateau_does_not_trigger_while_still_cooling_fast (test_run_suite.CooldownTests.test_plateau_does_not_trigger_while_still_cooling_fast) ... ok
+test_plateau_still_exits_on_baseline_first (test_run_suite.CooldownTests.test_plateau_still_exits_on_baseline_first) ... ok
+test_plateau_stops_early_when_gpu_stabilizes_above_baseline (test_run_suite.CooldownTests.test_plateau_stops_early_when_gpu_stabilizes_above_baseline) ... ok
+test_wait_is_capped_and_recorded (test_run_suite.CooldownTests.test_wait_is_capped_and_recorded) ... ok
+test_waits_until_within_tolerance (test_run_suite.CooldownTests.test_waits_until_within_tolerance) ... ok
+test_mismatch_detects_model_and_power_limit (test_run_suite.GpuTests.test_mismatch_detects_model_and_power_limit) ... ok
+test_parse_nvidia_smi_query (test_run_suite.GpuTests.test_parse_nvidia_smi_query) ... ok
+test_committed_suite_plans_are_valid (test_run_suite.PlanValidationTests.test_committed_suite_plans_are_valid) ... ok
+test_invalid_plans_are_rejected (test_run_suite.PlanValidationTests.test_invalid_plans_are_rejected) ... ok
+test_valid_plan_passes (test_run_suite.PlanValidationTests.test_valid_plan_passes) ... ok
+test_exit_code_matches_run_suite (test_run_suite.RetryScriptTests.test_exit_code_matches_run_suite) ... ok
+test_gives_up_after_max_attempts (test_run_suite.RetryScriptTests.test_gives_up_after_max_attempts) ... ok
+test_other_failures_stop_immediately (test_run_suite.RetryScriptTests.test_other_failures_stop_immediately) ... ok
+test_profile_step_cleans_compiler_cache_by_default_and_respects_keep_flag (test_run_suite.RetryScriptTests.test_profile_step_cleans_compiler_cache_by_default_and_respects_keep_flag) ... ok
+test_rejects_bad_arguments (test_run_suite.RetryScriptTests.test_rejects_bad_arguments) ... ok
+test_retries_only_on_the_wrong_gpu_exit_code (test_run_suite.RetryScriptTests.test_retries_only_on_the_wrong_gpu_exit_code) ... ok
+test_baseline_after_settling_then_steps_in_order (test_run_suite.RunSuiteTests.test_baseline_after_settling_then_steps_in_order) ... ok
+test_existing_suite_directory_is_never_reused (test_run_suite.RunSuiteTests.test_existing_suite_directory_is_never_reused) ... ok
+test_failed_step_is_recorded_and_the_suite_continues (test_run_suite.RunSuiteTests.test_failed_step_is_recorded_and_the_suite_continues) ... ok
+test_gpu_change_stops_the_suite (test_run_suite.RunSuiteTests.test_gpu_change_stops_the_suite) ... ok
+test_steps_requiring_a_failed_step_are_skipped (test_run_suite.RunSuiteTests.test_steps_requiring_a_failed_step_are_skipped) ... ok
+test_steps_requiring_a_successful_step_run (test_run_suite.RunSuiteTests.test_steps_requiring_a_successful_step_run) ... ok
+test_wrong_gpu_runs_nothing_and_writes_nothing (test_run_suite.RunSuiteTests.test_wrong_gpu_runs_nothing_and_writes_nothing) ... ok
+test_script_command_substitutes_dirs_and_runs_gating_and_overrides (test_run_suite.ScriptAndOverrideTests.test_script_command_substitutes_dirs_and_runs_gating_and_overrides) ... ok
+test_validates_disk_gb_skip_cooldown_and_script_paths (test_run_suite.ScriptAndOverrideTests.test_validates_disk_gb_skip_cooldown_and_script_paths) ... ok
+test_disabled_tracker_is_a_noop (test_timing.TargetTrackerTests.test_disabled_tracker_is_a_noop) ... ok
+test_first_crossing_syncs_before_stopping_clocks_and_saves_sha256 (test_timing.TargetTrackerTests.test_first_crossing_syncs_before_stopping_clocks_and_saves_sha256) ... ok
+test_invalid_arguments_raise (test_timing.TargetTrackerTests.test_invalid_arguments_raise) ... ok
+test_note_memory_preserves_training_peak_across_log_resets (test_timing.TargetTrackerTests.test_note_memory_preserves_training_peak_across_log_resets) ... ok
+test_write_not_reached_records_best_eval (test_timing.TargetTrackerTests.test_write_not_reached_records_best_eval) ... ok
+test_config_rejects_invalid_budgets (test_track_c_loss_head.LigerChunkMemConstTests.test_config_rejects_invalid_budgets) ... ok
+test_default_keeps_the_reference_module (test_track_c_loss_head.LigerChunkMemConstTests.test_default_keeps_the_reference_module) ... ok
+test_old_checkpoint_configs_load_with_reference_defaults (test_track_c_loss_head.LigerChunkMemConstTests.test_old_checkpoint_configs_load_with_reference_defaults) ... ok
+test_training_uses_the_requested_budget (test_track_c_loss_head.LigerChunkMemConstTests.test_training_uses_the_requested_budget) ... ok
+test_validation_keeps_the_default_chunking (test_track_c_loss_head.LigerChunkMemConstTests.test_validation_keeps_the_default_chunking) ... ok
+test_chunk_budget_matches_an_fp64_reference (test_track_c_loss_head.LigerCudaTests.test_chunk_budget_matches_an_fp64_reference) ... ok
+test_fp32_weight_keeps_the_forward_and_is_closer_to_fp64 (test_track_c_loss_head.LigerCudaTests.test_fp32_weight_keeps_the_forward_and_is_closer_to_fp64) ... ok
+test_forward_graph_holds_decoder_and_gather (test_track_c_loss_head.ReferenceGraphStructureTests.test_forward_graph_holds_decoder_and_gather) ... ok
+test_config_rejects_non_boolean (test_track_c_loss_head.SampledFP32GradTests.test_config_rejects_non_boolean) ... ok
+test_flag_passes_fp32_rows_like_the_full_vocabulary_path (test_track_c_loss_head.SampledFP32GradTests.test_flag_passes_fp32_rows_like_the_full_vocabulary_path) ... ok
+test_reference_passes_bf16_rows (test_track_c_loss_head.SampledFP32GradTests.test_reference_passes_bf16_rows) ... ok
+test_logits_match_the_reference_forward (test_track_c_loss_head.SplitCompileTests.test_logits_match_the_reference_forward) ... ok
+test_loss_and_gradients_are_bit_identical_to_the_reference (test_track_c_loss_head.SplitCompileTests.test_loss_and_gradients_are_bit_identical_to_the_reference) ... ok
+test_softmax_width_change_does_not_recompile_the_decoder (test_track_c_loss_head.SplitCompileTests.test_softmax_width_change_does_not_recompile_the_decoder) ... ok
+test_updates_across_width_switches_are_bit_identical (test_track_c_loss_head.SplitCompileTests.test_updates_across_width_switches_are_bit_identical) ... ok
+test_client_http_methods_and_auth_header (test_vast_3090.ClientAndLifecycleTests.test_client_http_methods_and_auth_header) ... ok
+test_destroy_retries_in_finally (test_vast_3090.ClientAndLifecycleTests.test_destroy_retries_in_finally) ... Prepared data and frozen validation/tokenizer verified: /tmp/tmpp5apiu9f
+updates: 1 | skipped (compile/warm-up): [] = 0.00 s
+steady: 1 updates, mean 26.6 ms/update
+region                        steps    ms/step    share
+outer                             1      20.13    75.7%
+inner                             1      20.12    75.6%
+updates: 4 | skipped (compile/warm-up): [1, 2, 3] = 0.02 s
+steady: 1 updates, mean 2.3 ms/update
+region                        steps    ms/step    share
+[control] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmprbhk7gk0", "EXTRA_ARGS": "--no-such-flag", "MAX_STEPS": "5", "OUT_DIR": "/tmp/tmprbhk7gk0/s1/control", "PYTHON": ".venv/bin/python"}
+[bench] .venv/bin/python scripts/microbench.py --case loss-head --out /tmp/tmprbhk7gk0/s1/bench/microbench.json
+[control] {"COMPILE_CACHE": "cold", "DATA_DIR": "/tmp/tmprbhk7gk0", "EXTRA_ARGS": "", "MAX_STEPS": "5", "OUT_DIR": "/tmp/tmprbhk7gk0/s1/control", "PYTHON": ".venv/bin/python"}
+[bench] .venv/bin/python scripts/microbench.py --case loss-head --out /tmp/tmprbhk7gk0/s1/bench/microbench.json
+[b] .venv/bin/python scripts/microbench.py --case nope --out /tmp/tmpaevu882g/s1/b/microbench.json
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[g0_gemm_precision] .venv/bin/python scripts/microbench.py --case gemm-precision --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/g0_gemm_precision/microbench.json
+[s0_mlp_inductor] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/s0_mlp_inductor/microbench.json
+[s0_mlp_inductor_triton] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --gemm-backends TRITON --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/s0_mlp_inductor_triton/microbench.json
+[c0_mlp_codegen] .venv/bin/python scripts/microbench.py --case mlp-codegen --variants mlp3d residual3d model --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/c0_mlp_codegen/microbench.json
+[b_loss_head] .venv/bin/python scripts/microbench.py --case loss-head --widths 10240 14336 32768 --chunk-mem-consts 1 4 8 16 --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/b_loss_head/microbench.json
+[b_mlp_3d] .venv/bin/python scripts/microbench.py --case mlp --mlp-layout 3d --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/b_mlp_3d/microbench.json
+[b_sink] .venv/bin/python scripts/microbench.py --case sink --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/b_sink/microbench.json
+[b_qkv] .venv/bin/python scripts/microbench.py --case qkv --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/b_qkv/microbench.json
+[b_norm] .venv/bin/python scripts/microbench.py --case norm --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/b_norm/microbench.json
+[b_muon] .venv/bin/python scripts/microbench.py --case muon --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp6ax71t1k/runs/rtx3090_cal01/b_muon/microbench.json
+[ref_sync_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/ref_sync_p10240", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/ref_sync_full", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[a2_full_c8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/a2_full_c8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_evalckpt] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EVAL_INTERVAL": "20", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/ref_sync_evalckpt", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "20"}
+[ref_trace_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/ref_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[ref_trace_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/ref_trace_full", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[comb_trace_p10240] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "30", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/comb_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[compile_t4] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/compile_t4", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "4"}
+[compile_t8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/compile_t8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[compile_t16] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/compile_t16", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "16"}
+[fp16_smoke] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "--dtype fp16", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "20", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/fp16_smoke", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[k_ref_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_ref_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_a7b_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_a7b_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_qkv_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_norm_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_norm_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_muon_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_muon_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_core_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_core_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}
+[k_comb_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_comb_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}
+[k_comb_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_comb_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}
+[k_core_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_core_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}
+[k_muon_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_muon_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_norm_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_norm_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_qkv_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_a7b_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_a7b_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_ref_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmp6ax71t1k/runs/rtx3090_cal01/k_ref_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+Created Vast.ai instance 888 from offer 77
+Destroyed Vast.ai instance 888
+ok
+test_download_suite_outputs_tar_excludes (test_vast_3090.ClientAndLifecycleTests.test_download_suite_outputs_tar_excludes) ... ok
+test_dry_run_validates_cal01_without_network (test_vast_3090.ClientAndLifecycleTests.test_dry_run_validates_cal01_without_network) ... [gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[g0_gemm_precision] .venv/bin/python scripts/microbench.py --case gemm-precision --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmpbu2177e_/rtx3090_cal01/g0_gemm_precision/microbench.json
+[s0_mlp_inductor] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --out /tmp/tmpbu2177e_/rtx3090_cal01/s0_mlp_inductor/microbench.json
+[s0_mlp_inductor_triton] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --gemm-backends TRITON --out /tmp/tmpbu2177e_/rtx3090_cal01/s0_mlp_inductor_triton/microbench.json
+[c0_mlp_codegen] .venv/bin/python scripts/microbench.py --case mlp-codegen --variants mlp3d residual3d model --out /tmp/tmpbu2177e_/rtx3090_cal01/c0_mlp_codegen/microbench.json
+[b_loss_head] .venv/bin/python scripts/microbench.py --case loss-head --widths 10240 14336 32768 --chunk-mem-consts 1 4 8 16 --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmpbu2177e_/rtx3090_cal01/b_loss_head/microbench.json
+[b_mlp_3d] .venv/bin/python scripts/microbench.py --case mlp --mlp-layout 3d --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmpbu2177e_/rtx3090_cal01/b_mlp_3d/microbench.json
+[b_sink] .venv/bin/python scripts/microbench.py --case sink --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmpbu2177e_/rtx3090_cal01/b_sink/microbench.json
+[b_qkv] .venv/bin/python scripts/microbench.py --case qkv --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmpbu2177e_/rtx3090_cal01/b_qkv/microbench.json
+[b_norm] .venv/bin/python scripts/microbench.py --case norm --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmpbu2177e_/rtx3090_cal01/b_norm/microbench.json
+[b_muon] .venv/bin/python scripts/microbench.py --case muon --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmpbu2177e_/rtx3090_cal01/b_muon/microbench.json
+[ref_sync_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/ref_sync_p10240", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/ref_sync_full", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[a2_full_c8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/a2_full_c8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_evalckpt] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EVAL_INTERVAL": "20", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/ref_sync_evalckpt", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "20"}
+[ref_trace_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/ref_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[ref_trace_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/ref_trace_full", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[comb_trace_p10240] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "30", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/comb_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[compile_t4] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/compile_t4", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "4"}
+[compile_t8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/compile_t8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[compile_t16] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/compile_t16", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "16"}
+[fp16_smoke] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "--dtype fp16", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "20", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/fp16_smoke", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[k_ref_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_ref_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_a7b_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_a7b_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_qkv_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_norm_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_norm_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_muon_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_muon_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_core_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_core_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}
+[k_comb_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_comb_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}
+[k_comb_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_comb_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}
+[k_core_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_core_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}ok
+test_instance_is_always_destroyed_on_failure_unless_kept (test_vast_3090.ClientAndLifecycleTests.test_instance_is_always_destroyed_on_failure_unless_kept) ... 
+[k_muon_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_muon_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_norm_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_norm_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_qkv_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_a7b_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_a7b_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_ref_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmpbu2177e_/rtx3090_cal01/k_ref_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+dry run: OK
+vast search query: {"verified": {"eq": true}, "rentable": {"eq": true}, "type": "on-demand", "gpu_name": {"eq": "RTX 3090"}, "num_gpus": {"eq": 1}, "gpu_ram": {"gte": 23000}, "cuda_max_good": {"gte": 12.8}, "dph_total": {"lte": 0.45}, "disk_space": {"gte": 50}, "reliability2": {"gte": 0.95}, "order": [["dph_total", "asc"]]}
+vast settings: {"VAST_MAX_PRICE_USD_HR": "0.45", "VAST_DISK_GB": "50", "VAST_MIN_CUDA": "12.8", "VAST_IMAGE": "nvidia/cuda:12.8.1-devel-ubuntu24.04", "VAST_SSH_KEY_PATH": "~/.ssh/id_ed25519"}
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[g0_gemm_precision] .venv/bin/python scripts/microbench.py --case gemm-precision --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/g0_gemm_precision/microbench.json
+[s0_mlp_inductor] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/s0_mlp_inductor/microbench.json
+[s0_mlp_inductor_triton] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --gemm-backends TRITON --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/s0_mlp_inductor_triton/microbench.json
+[c0_mlp_codegen] .venv/bin/python scripts/microbench.py --case mlp-codegen --variants mlp3d residual3d model --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/c0_mlp_codegen/microbench.json
+[b_loss_head] .venv/bin/python scripts/microbench.py --case loss-head --widths 10240 14336 32768 --chunk-mem-consts 1 4 8 16 --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_loss_head/microbench.json
+[b_mlp_3d] .venv/bin/python scripts/microbench.py --case mlp --mlp-layout 3d --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_mlp_3d/microbench.json
+[b_sink] .venv/bin/python scripts/microbench.py --case sink --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_sink/microbench.json
+[b_qkv] .venv/bin/python scripts/microbench.py --case qkv --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_qkv/microbench.json
+[b_norm] .venv/bin/python scripts/microbench.py --case norm --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_norm/microbench.json
+[b_muon] .venv/bin/python scripts/microbench.py --case muon --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_muon/microbench.json
+[ref_sync_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_sync_p10240", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_sync_full", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[a2_full_c8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/a2_full_c8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_evalckpt] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EVAL_INTERVAL": "20", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_sync_evalckpt", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "20"}
+[ref_trace_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[ref_trace_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_trace_full", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[comb_trace_p10240] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "30", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/comb_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[compile_t4] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/compile_t4", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "4"}
+[compile_t8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/compile_t8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[compile_t16] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/compile_t16", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "16"}
+[fp16_smoke] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "--dtype fp16", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "20", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/fp16_smoke", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[k_ref_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_ref_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_a7b_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_a7b_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_qkv_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_norm_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_norm_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_muon_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_muon_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_core_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_core_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}
+[k_comb_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_comb_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}
+[k_comb_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_comb_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}
+[k_core_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_core_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}
+[k_muon_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_muon_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_norm_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_norm_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_qkv_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_a7b_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_a7b_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_ref_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_ref_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+Created Vast.ai instance 888 from offer 77
+Destroyed Vast.ai instance 888
+[gpu_unit_tests] .venv/bin/python -X faulthandler -m unittest discover -s tests -v
+[g0_gemm_precision] .venv/bin/python scripts/microbench.py --case gemm-precision --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/g0_gemm_precision/microbench.json
+[s0_mlp_inductor] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/s0_mlp_inductor/microbench.json
+[s0_mlp_inductor_triton] .venv/bin/python scripts/microbench.py --case mlp-inductor --compiles 3 --iters-per-round 20 --gemm-backends TRITON --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/s0_mlp_inductor_triton/microbench.json
+[c0_mlp_codegen] .venv/bin/python scripts/microbench.py --case mlp-codegen --variants mlp3d residual3d model --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/c0_mlp_codegen/microbench.json
+[b_loss_head] .venv/bin/python scripts/microbench.py --case loss-head --widths 10240 14336 32768 --chunk-mem-consts 1 4 8 16 --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_loss_head/microbench.json
+[b_mlp_3d] .venv/bin/python scripts/microbench.py --case mlp --mlp-layout 3d --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_mlp_3d/microbench.json
+[b_sink] .venv/bin/python scripts/microbench.py --case sink --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_sink/microbench.json
+[b_qkv] .venv/bin/python scripts/microbench.py --case qkv --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_qkv/microbench.json
+[b_norm] .venv/bin/python scripts/microbench.py --case norm --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_norm/microbench.json
+[b_muon] .venv/bin/python scripts/microbench.py --case muon --warmup 10 --rounds 6 --iters-per-round 10 --out /tmp/tmp4vymg8a9/runs/rtx3090_cal01/b_muon/microbench.json
+[ref_sync_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_sync_p10240", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_sync_full", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[a2_full_c8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/a2_full_c8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[ref_sync_evalckpt] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EVAL_INTERVAL": "20", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "40", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_sync_evalckpt", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "SAVE_INTERVAL": "20"}
+[ref_trace_p10240] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[ref_trace_full] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "0", "MAX_STEPS": "30", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/ref_trace_full", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[comb_trace_p10240] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "30", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/comb_trace_p10240", "PROFILE_MODE": "trace", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1", "TORCH_COMPILE_DEBUG": "1", "TRACE_START": "20", "TRACE_STEPS": "3"}
+[compile_t4] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/compile_t4", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "4"}
+[compile_t8] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/compile_t8", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+[compile_t16] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "3", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/compile_t16", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python", "TORCHINDUCTOR_COMPILE_THREADS": "16"}
+[fp16_smoke] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "--dtype fp16", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "20", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/fp16_smoke", "PROFILE_MODE": "sync", "PYTHON": ".venv/bin/python"}
+[k_ref_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_ref_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_a7b_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_a7b_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_qkv_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_norm_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_norm_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_muon_1] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_muon_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_core_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_core_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}
+[k_comb_1] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_comb_1", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}
+[k_comb_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "MUON_BUCKETS": "merged", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_comb_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused", "SPLIT_COMPILE": "1"}ok
+test_plan_disk_gb_floor_and_cli_override (test_vast_3090.ClientAndLifecycleTests.test_plan_disk_gb_floor_and_cli_override) ... 
+[k_core_2] {"ATTN_SINK_ROWSUM": "flash", "COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "LIGER_CHUNK_MEM_CONST": "8", "MAX_STEPS": "110", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_core_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "SPLIT_COMPILE": "1"}
+[k_muon_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MUON_BUCKETS": "merged", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_muon_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_norm_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "NORM_BACKEND": "fused", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_norm_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_qkv_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_qkv_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python", "QKV_BACKEND": "fused"}
+[k_a7b_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "60", "MLP_BACKEND": "fused_prologue", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_a7b_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+[k_ref_2] {"COMPILE_CACHE": "cold", "DATA_DIR": "data/smoke_ref", "EXTRA_ARGS": "", "FORCE_CANDIDATES": "-1", "MAX_STEPS": "110", "OUT_DIR": "/tmp/tmp4vymg8a9/runs/rtx3090_cal01/k_ref_2", "PROFILE_MODE": "off", "PYTHON": ".venv/bin/python"}
+Created Vast.ai instance 888 from offer 77
+[u] .venv/bin/python -X faulthandler -m unittest -h
+Created Vast.ai instance 888 from offer 77
+Destroyed Vast.ai instance 888
+[u] .venv/bin/python -X faulthandler -m unittest -h
+Created Vast.ai instance 888 from offer 77
+Destroyed Vast.ai instance 888
+ok
+test_poll_remote_suite_returns_124_on_timeout (test_vast_3090.ClientAndLifecycleTests.test_poll_remote_suite_returns_124_on_timeout) ... WARNING: remote suite timed out after 10s; proceeding to download & destroy
+ok
+test_poll_remote_suite_survives_ssh_drop_and_returns_exit_code (test_vast_3090.ClientAndLifecycleTests.test_poll_remote_suite_survives_ssh_drop_and_returns_exit_code) ... WARNING: SSH poll failed (Connection reset); retrying...
+line1
+line2
+ok
+test_3b_arms_validate_and_remote_script_has_expected_commands (test_vast_3090.Run3BAndSnapshotTests.test_3b_arms_validate_and_remote_script_has_expected_commands) ... ok
+test_capture_env_snapshot_parses_gpu_strips_secrets_and_writes_json (test_vast_3090.Run3BAndSnapshotTests.test_capture_env_snapshot_parses_gpu_strips_secrets_and_writes_json) ... ok
+test_prepare_and_verify_3b_records_timing_fields (test_vast_3090.Run3BAndSnapshotTests.test_prepare_and_verify_3b_records_timing_fields) ... Found existing prepared corpus metadata at /tmp/tmp5f_0qb93/data/metadata.json
+PASS: verified 1/1 SHA256s in /tmp/tmp5f_0qb93/data
++ .venv/bin/python -u train.py --data-dir /tmp/tmp5f_0qb93/data --validate-data-only
+ok
+test_run_3b_dry_run_existing_guard_and_mocked_lifecycle (test_vast_3090.Run3BAndSnapshotTests.test_run_3b_dry_run_existing_guard_and_mocked_lifecycle) ... dry run: OK
+arm: candidate
+arm env: {"ADAMW_LR": "1.2e-3", "ATTN_SINK_ROWSUM": "flash", "DTYPE": "fp16", "EVAL_DTYPE": "bf16", "FP16_ACCUM": "1", "LIGER_CHUNK_MEM_CONST": "8", "LIGER_FP16_MODE": "bf16", "MLP_BACKEND": "fused_fp16acc", "MUON_LR": "1.6e-3", "NORM_BACKEND": "fused", "OMP_NUM_THREADS": "4", "SPLIT_COMPILE": "1", "STOP_ON_TARGET": "1", "TARGET_VAL_LOSS": "3.0082439556717873", "TORCHINDUCTOR_COMPILE_THREADS": "8"}
+vast search query: {"verified": {"eq": true}, "rentable": {"eq": true}, "type": "on-demand", "gpu_name": {"eq": "RTX 3090"}, "num_gpus": {"eq": 1}, "gpu_ram": {"gte": 23000}, "cuda_max_good": {"gte": 12.8}, "dph_total": {"lte": 0.45}, "disk_space": {"gte": 90}, "reliability2": {"gte": 0.95}, "order": [["dph_total", "asc"]]}
+vast settings: {"VAST_MAX_PRICE_USD_HR": "0.45", "VAST_DISK_GB": "50", "VAST_MIN_CUDA": "12.8", "VAST_IMAGE": "nvidia/cuda:12.8.1-devel-ubuntu24.04", "VAST_SSH_KEY_PATH": "~/.ssh/id_ed25519"}
+Created Vast.ai instance 777 from offer 99
+Destroyed Vast.ai instance 777
+ok
+test_offer_search_query_filters_single_rtx_3090 (test_vast_3090.SettingsTests.test_offer_search_query_filters_single_rtx_3090) ... ok
+test_precedence_and_secret_stripping (test_vast_3090.SettingsTests.test_precedence_and_secret_stripping) ... ok
+test_remote_script_contains_no_secrets_and_runs_suite (test_vast_3090.SettingsTests.test_remote_script_contains_no_secrets_and_runs_suite) ... ok
+test_remote_script_installs_venv_and_repairs_partial_env (test_vast_3090.SettingsTests.test_remote_script_installs_venv_and_repairs_partial_env) ... ok
+test_default_cli_needs_only_validation_and_selection_is_explicit (test_verify_artifacts.ArtifactVerificationTests.test_default_cli_needs_only_validation_and_selection_is_explicit) ... ok
+test_paths_and_record_checks_apply_even_to_unselected_entries (test_verify_artifacts.ArtifactVerificationTests.test_paths_and_record_checks_apply_even_to_unselected_entries) ... ok
+test_unselected_file_can_be_missing_but_selected_hash_must_match (test_verify_artifacts.ArtifactVerificationTests.test_unselected_file_can_be_missing_but_selected_hash_must_match) ... ok
+
+----------------------------------------------------------------------
+Ran 412 tests in 229.263s
+
+OK (skipped=11)
+PROBLEM: /tmp/tmpni_n93te/runs/rtx3090_a11_3b exists; use a fresh run_name

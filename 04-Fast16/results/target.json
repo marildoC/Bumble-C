@@ -1,0 +1,24 @@
+{
+  "target_val_loss": 3.0082439556717873,
+  "reached": true,
+  "qualifying_eval": {
+    "step": 17750,
+    "tokens": 2908160000,
+    "loss": 3.0021373480558395,
+    "perplexity": 20.12851261712855
+  },
+  "preceding_eval": {
+    "step": 17500,
+    "tokens": 2867200000,
+    "loss": 3.0083838775753975,
+    "perplexity": 20.254639482858106
+  },
+  "primary_wall_s": 26225.57308229897,
+  "secondary_wall_s": 26220.926749714185,
+  "checkpoint_sha256": "c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523",
+  "memory": {
+    "peak_allocated_gib": 19.73081111907959,
+    "peak_reserved_gib": 20.29296875
+  },
+  "preprocessing_seconds": 2080.062
+}

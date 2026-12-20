@@ -1,0 +1,21 @@
+{
+  "model": "Fast16",
+  "ce": 3.0021373480558395,
+  "perplexity": 20.12851261712855,
+  "time": "7:17:06",
+  "seconds": 26225.5731,
+  "updates": 17750,
+  "processed_tokens": 2908160000,
+  "logical_tokens": 2908160000,
+  "parameters": 146496016,
+  "HellaSwag": 33.638717386974704,
+  "PIQA": 63.98258977149075,
+  "ARC-Easy": 53.87205387205387,
+  "ARC-Challenge": 25.341296928327644,
+  "status": "target stop",
+  "revision": "71b8f1985b94ff8364ab8c57ad5b9d3fca69a873",
+  "run_id": null,
+  "checkpoint_sha256": "c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523",
+  "folder": "04-Fast16",
+  "run": "rtx3090_track_c_3b_cand"
+}

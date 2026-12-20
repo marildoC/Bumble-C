@@ -1,0 +1,137 @@
+{
+  "suite": "rtx3090_a11_diag01",
+  "description": "RTX 3090 A11 diagnostic on smoke_ref (60 updates/arm, sampled P=10,240 only): confirm that the A11 divergence is Liger's unscaled FP16 in-forward gradient (d1: FP16 without --fp16-accum) and test the two --liger-fp16-mode fixes (d2 sum, d3 sum + FP32 sampled rows, d4 bf16) against the BF16 control (d0). Ledger row 78.",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "power_limit_min_w": 345,
+    "power_limit_max_w": 485
+  },
+  "baseline_wait_s": 30,
+  "cooldown": {
+    "tolerance_c": 3,
+    "max_wait_s": 120,
+    "poll_s": 10,
+    "plateau_window_s": 30,
+    "plateau_delta_c": 0.5
+  },
+  "data_dir": "smoke_ref",
+  "disk_gb": 50,
+  "timeout_minutes": 90,
+  "estimate": "RTX 3090 (single GPU, 50 GB disk), from rtx3090_a11_pilot02 step times: unit tests ~9 min (528 s measured) + d0 ~10 min (cold max-autotune, no split compile) + d1-d4 ~4.5 min each + cool-downs + report. Total ~40 min; timeout 90 min.",
+  "steps": [
+    {
+      "name": "gpu_unit_tests",
+      "kind": "unittest",
+      "purpose": "Gate 0: run all unit tests on RTX 3090 before bisection arms",
+      "args": ["discover", "-s", "tests", "-v"]
+    },
+    {
+      "name": "d0_ref_bf16",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "Control: BF16 reference (60 updates, target loss ~5.86, grad_norm ~0.15-0.20)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "d1_fp16_fp32acc",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "FP16 + GradScaler + systems stack WITHOUT --fp16-accum, reference Liger head: expected to diverge too if the Liger FP16 gradient underflow is the cause",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250",
+        "DTYPE": "fp16",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "d2_a11_liger_sum",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A11 + fix 1: --liger-fp16-mode sum (Liger reduction='sum', then divide by the token count)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "sum",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "d3_a11_liger_sum_fp32w",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A11 + fix 1 + SAMPLED_FP32_WEIGHT=1: FP32 grad_weight accumulator (Liger then runs without FP16 accumulation, as on the full-vocabulary path)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "sum",
+        "SAMPLED_FP32_WEIGHT": "1",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "d4_a11_liger_bf16",
+      "kind": "profile",
+      "requires": ["gpu_unit_tests"],
+      "purpose": "A11 + fix 2: --liger-fp16-mode bf16 (loss head in BF16 as in the reference)",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "60",
+        "FORCE_CANDIDATES": "-1",
+        "EVAL_INTERVAL": "250",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "diag_report",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": ["gpu_unit_tests"],
+      "purpose": "Generate DIAG_REPORT.md and diag_summary.json",
+      "script": "scripts/check_a11_diag.py",
+      "args": [
+        "--suite-dir",
+        "{suite_dir}",
+        "--md-out",
+        "{suite_dir}/DIAG_REPORT.md",
+        "--json-out",
+        "{suite_dir}/diag_summary.json"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,325 @@
+{
+  "target_ce": 3.0082439556717873,
+  "arms": [
+    {
+      "arm": "baseline",
+      "model": "MiniPLE baseline",
+      "summary": {
+        "status": "not reached",
+        "finish_reason": null,
+        "target_ce": 3.0082439556717873,
+        "qualifying": null,
+        "preceding": null,
+        "target_checkpoint_seconds": null,
+        "primary_seconds_to_target": null,
+        "secondary_seconds_to_target": null,
+        "best_scheduled": {
+          "step": 18310,
+          "tokens": 2999910400,
+          "consumed_tokens": 2999910400,
+          "ce": 3.0099843591451645,
+          "seconds": 38461.714973658
+        },
+        "last_scheduled": {
+          "step": 18310,
+          "tokens": 2999910400,
+          "consumed_tokens": 2999910400,
+          "ce": 3.0099843591451645,
+          "seconds": 38461.714973658
+        },
+        "final_event": {
+          "event": "complete",
+          "step": 18310,
+          "tokens": 2999910400,
+          "seconds": 38464.354233428
+        },
+        "parameters": 146496016,
+        "trainable": 146496016,
+        "peak_allocated_gib": 19.244237899780273,
+        "peak_reserved_gib": 20.150390625,
+        "median_steady_tokens_per_second": {
+          "10240": 82948.70676482657,
+          "14336": 82067.13569707092,
+          "32768": 73201.76007026258
+        },
+        "scheduled_validations": 74,
+        "checkpoints": [
+          "final_l3_mix.pt",
+          "latest.pt",
+          "mix_start.pt",
+          "stage1_end.pt"
+        ],
+        "run_id": "15943a1119fe4c9b9c5951cd76d5e25d"
+      },
+      "evaluated_checkpoint": {
+        "arm": "baseline",
+        "status": "not reached",
+        "checkpoint": "final_l3_mix.pt",
+        "checkpoint_sha256": "f59d25b1d85a1e0661dcf8552cb9eaaf270418784c61b5bbd9a661e051b7b90d",
+        "checkpoint_bytes": 1407301065
+      },
+      "frozen_validation": {
+        "checkpoint": "/root/bumble/runs/rtx3090_matched_all/train_baseline/run/final_l3_mix.pt",
+        "checkpoint_sha256": "f59d25b1d85a1e0661dcf8552cb9eaaf270418784c61b5bbd9a661e051b7b90d",
+        "step": 18310,
+        "training_tokens": 2999910400,
+        "logical_tokens": 2999910400,
+        "consumed_tokens": 2999910400,
+        "charged_token_bound": 2999910400,
+        "loss": 3.0099843591451645,
+        "perplexity": 20.287082615445215,
+        "full_vocabulary": true,
+        "sequences": 128,
+        "sequence_length": 2048,
+        "validation_tokens": 262144,
+        "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+        "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+        "batch_size": 20,
+        "device": "cuda",
+        "dtype": "torch.bfloat16",
+        "torch_version": "2.8.0+cu128",
+        "attention_backend": "flash",
+        "loss_backend": "liger",
+        "evaluation_seconds": 8.016079985070974
+      },
+      "scores": {
+        "HellaSwag": 33.19059948217487,
+        "PIQA": 64.03699673558215,
+        "ARC-Easy": 53.74579124579124,
+        "ARC-Challenge": 25.25597269624573
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "arm": "original-mtp",
+      "model": "Original MTP",
+      "summary": {
+        "status": "reached",
+        "finish_reason": "target",
+        "target_ce": 3.0082439556717873,
+        "qualifying": {
+          "step": 18000,
+          "tokens": 2949120000,
+          "consumed_tokens": 2949120000,
+          "ce": 3.0036836862564087,
+          "seconds": 37998.103875975
+        },
+        "preceding": {
+          "step": 17750,
+          "tokens": 2908160000,
+          "consumed_tokens": 2908160000,
+          "ce": 3.009225979447365,
+          "seconds": 37433.519452644
+        },
+        "target_checkpoint_seconds": 38000.949555412,
+        "primary_seconds_to_target": 38000.949555412,
+        "secondary_seconds_to_target": 37994.63063943,
+        "best_scheduled": {
+          "step": 18000,
+          "tokens": 2949120000,
+          "consumed_tokens": 2949120000,
+          "ce": 3.0036836862564087,
+          "seconds": 37998.103875975
+        },
+        "last_scheduled": {
+          "step": 18000,
+          "tokens": 2949120000,
+          "consumed_tokens": 2949120000,
+          "ce": 3.0036836862564087,
+          "seconds": 37998.103875975
+        },
+        "final_event": {
+          "event": "partial",
+          "step": 18000,
+          "tokens": 2949120000,
+          "seconds": 38000.950104587
+        },
+        "parameters": 146496016,
+        "trainable": 146496016,
+        "peak_allocated_gib": 19.248783588409424,
+        "peak_reserved_gib": 20.408203125,
+        "median_steady_tokens_per_second": {
+          "10240": 83003.67849960255,
+          "14336": 81455.93158493869,
+          "32768": 72808.39043536928
+        },
+        "scheduled_validations": 72,
+        "checkpoints": [
+          "latest.pt",
+          "milestone_3000.pt",
+          "milestone_6000.pt",
+          "mix_start.pt",
+          "partial_18000.pt",
+          "stage1_end.pt",
+          "target.pt"
+        ],
+        "run_id": "5f0f3fe0960a47bdb9b8d5b01bfa79b1"
+      },
+      "evaluated_checkpoint": {
+        "arm": "original-mtp",
+        "status": "reached",
+        "checkpoint": "target.pt",
+        "checkpoint_sha256": "5d5501c720c566e7ba16fdd2e5709f50ceb5b3149d0cb93f1f5a6bce546716ca",
+        "checkpoint_bytes": 1407761392
+      },
+      "frozen_validation": {
+        "checkpoint": "/root/bumble/runs/rtx3090_matched_all/train_original-mtp/run/target.pt",
+        "checkpoint_sha256": "5d5501c720c566e7ba16fdd2e5709f50ceb5b3149d0cb93f1f5a6bce546716ca",
+        "step": 18000,
+        "training_tokens": 2949120000,
+        "logical_tokens": 2949120000,
+        "consumed_tokens": 2949120000,
+        "charged_token_bound": 2949120000,
+        "loss": 3.0036836862564087,
+        "perplexity": 20.159662182783734,
+        "full_vocabulary": true,
+        "sequences": 128,
+        "sequence_length": 2048,
+        "validation_tokens": 262144,
+        "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+        "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+        "batch_size": 20,
+        "device": "cuda",
+        "dtype": "torch.bfloat16",
+        "torch_version": "2.8.0+cu128",
+        "attention_backend": "flash",
+        "loss_backend": "liger",
+        "evaluation_seconds": 7.354563818778843
+      },
+      "scores": {
+        "HellaSwag": 33.11093407687712,
+        "PIQA": 64.90750816104462,
+        "ARC-Easy": 54.04040404040404,
+        "ARC-Challenge": 25.25597269624573
+      },
+      "failures": [],
+      "passed": true
+    },
+    {
+      "arm": "accelerated-mtp",
+      "model": "Accelerated MTP",
+      "summary": {
+        "status": "reached",
+        "finish_reason": "target",
+        "target_ce": 3.0082439556717873,
+        "qualifying": {
+          "step": 17500,
+          "tokens": 2867200000,
+          "consumed_tokens": 2867200000,
+          "ce": 3.002040632069111,
+          "seconds": 27590.577600523
+        },
+        "preceding": {
+          "step": 17250,
+          "tokens": 2826240000,
+          "consumed_tokens": 2826240000,
+          "ce": 3.0100613683462143,
+          "seconds": 27157.720484842
+        },
+        "target_checkpoint_seconds": 27593.496249393,
+        "primary_seconds_to_target": 27593.496249393,
+        "secondary_seconds_to_target": 27588.339794706,
+        "best_scheduled": {
+          "step": 17500,
+          "tokens": 2867200000,
+          "consumed_tokens": 2867200000,
+          "ce": 3.002040632069111,
+          "seconds": 27590.577600523
+        },
+        "last_scheduled": {
+          "step": 17500,
+          "tokens": 2867200000,
+          "consumed_tokens": 2867200000,
+          "ce": 3.002040632069111,
+          "seconds": 27590.577600523
+        },
+        "final_event": {
+          "event": "partial",
+          "step": 17500,
+          "tokens": 2867200000,
+          "seconds": 27593.496804631
+        },
+        "parameters": 146496016,
+        "trainable": 146496016,
+        "peak_allocated_gib": 19.7052640914917,
+        "peak_reserved_gib": 19.751953125,
+        "median_steady_tokens_per_second": {
+          "10240": 110712.12791949773,
+          "14336": 107512.50549445773,
+          "32768": 96033.79599123477
+        },
+        "scheduled_validations": 70,
+        "checkpoints": [
+          "latest.pt",
+          "milestone_3000.pt",
+          "milestone_6000.pt",
+          "mix_start.pt",
+          "partial_17500.pt",
+          "stage1_end.pt",
+          "target.pt"
+        ],
+        "run_id": "1fdd3f18370e4033a2d61bcb0338a6dd"
+      },
+      "evaluated_checkpoint": {
+        "arm": "accelerated-mtp",
+        "status": "reached",
+        "checkpoint": "target.pt",
+        "checkpoint_sha256": "9bd22b0dcd5df201d3b2ce41062ecedf2b2dc8b67bac4b93f20bbed0cc744b80",
+        "checkpoint_bytes": 1407762096
+      },
+      "frozen_validation": {
+        "checkpoint": "/root/bumble/runs/rtx3090_matched_all/train_accelerated-mtp/run/target.pt",
+        "checkpoint_sha256": "9bd22b0dcd5df201d3b2ce41062ecedf2b2dc8b67bac4b93f20bbed0cc744b80",
+        "step": 17500,
+        "training_tokens": 2867200000,
+        "logical_tokens": 2867200000,
+        "consumed_tokens": 2867200000,
+        "charged_token_bound": 2867200000,
+        "loss": 3.002040632069111,
+        "perplexity": 20.126565962307243,
+        "full_vocabulary": true,
+        "sequences": 128,
+        "sequence_length": 2048,
+        "validation_tokens": 262144,
+        "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+        "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+        "batch_size": 20,
+        "device": "cuda",
+        "dtype": "torch.bfloat16",
+        "torch_version": "2.8.0+cu128",
+        "attention_backend": "flash",
+        "loss_backend": "liger",
+        "evaluation_seconds": 7.292866476811469
+      },
+      "scores": {
+        "HellaSwag": 33.300139414459274,
+        "PIQA": 65.23394994559304,
+        "ARC-Easy": 53.74579124579124,
+        "ARC-Challenge": 26.27986348122867
+      },
+      "failures": [],
+      "passed": true
+    }
+  ],
+  "fast16_reference": {
+    "model": "Fast16 (separate instance, 350 W)",
+    "status": "reached",
+    "qualifying": {
+      "step": 17750,
+      "tokens": 2908160000,
+      "ce": 3.0021373480558395
+    },
+    "preceding_ce": 3.0083838775753975,
+    "primary_seconds_to_target": 26225.57308229897,
+    "secondary_seconds_to_target": 26220.926749714185,
+    "peak_allocated_gib": 19.73081111907959,
+    "peak_reserved_gib": 20.29296875,
+    "scores": {
+      "HellaSwag": 33.638717386974704,
+      "PIQA": 63.98258977149075,
+      "ARC-Easy": 53.87205387205387,
+      "ARC-Challenge": 25.341296928327644
+    }
+  }
+}

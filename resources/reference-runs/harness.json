@@ -1,0 +1,19 @@
+{
+  "requirements": "01-Baseline-MiniPLE/src/requirements-eval.txt",
+  "pinned_commit": "d6de81643928d653435c431bae19945d41d32520",
+  "before": {
+    "torch": "2.8.0+cu128",
+    "lm_eval": null,
+    "vcs_info": null
+  },
+  "after": {
+    "torch": "2.8.0+cu128",
+    "lm_eval": "0.4.14.dev0",
+    "vcs_info": {
+      "commit_id": "d6de81643928d653435c431bae19945d41d32520",
+      "requested_revision": "d6de81643928d653435c431bae19945d41d32520",
+      "vcs": "git"
+    }
+  },
+  "problems": []
+}

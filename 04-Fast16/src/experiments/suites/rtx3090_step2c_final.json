@@ -1,0 +1,296 @@
+{
+  "suite": "rtx3090_step2c_final",
+  "description": "Step 2c final pre-3B suite (ledger row 86) on the verified Step 2a stack (A11 d4 + M1, eager BF16 validation; no M1 tile changes mixed in): (1) close the LR bracket at 1,500 updates with mini cooldown 1,000 -> 1,500 (duplicate controls first and last; Muon x3/x4; AdamW x1.5/x2 on top of verified Muon x2); (2) decisive 4,000-update long-horizon confirmation (cooldown 3,000 -> 4,000 = 25%, strictly before the 9,155 mixture boundary) of control vs the best healthy LR; (3) pre-registered 3B candidate and schedule decision. Data order, mixture boundaries (9,155 / 12,817), softmax schedule, logical batch and frozen validation protocol unchanged.",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "power_limit_min_w": 345,
+    "power_limit_max_w": 485
+  },
+  "baseline_wait_s": 30,
+  "cooldown": {
+    "tolerance_c": 5,
+    "max_wait_s": 60,
+    "poll_s": 10,
+    "plateau_window_s": 30,
+    "plateau_delta_c": 0.5
+  },
+  "data_dir": "smoke_ref",
+  "disk_gb": 100,
+  "timeout_minutes": 570,
+  "estimate": "RTX 3090: Gate 0 ~7 min; prepare_ultrafineweb_3b ~45-60 min (3,310 s in row 84); 6 short arms x 1,500 upd (~37-39 min + <=1 min cooldown = ~3.8-4.0 h); 2 long arms x 4,000 upd (~94-100 min + <=1 min cooldown = ~3.2-3.4 h). Total ~8.0 h at 420 W / ~8.4 h at 350 W; timeout 9.5 h (570 min). Second long control cut (~1.6-1.7 h) in favor of full 4-arm LR bracket + 4,000-update confirmation; noise floor comes from duplicate short controls plus row-81 BF16 noise floor (4e-3).",
+  "steps": [
+    {
+      "name": "gpu_unit_tests",
+      "kind": "unittest",
+      "purpose": "Gate 0: full unit test suite on RTX 3090 (faulthandler on), including Step 2b automated LR-schedule smoke/resume and Step 2c selector/checker tests",
+      "args": [
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ]
+    },
+    {
+      "name": "prepare_ultrafineweb_3b",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": [
+        "gpu_unit_tests"
+      ],
+      "purpose": "Prepare data/ultrafineweb_3b, verify all 6 SHA256s against baselines/3b/data.sha256, validate data, clean HF cache",
+      "script": "scripts/prepare_and_verify_3b.py",
+      "args": [
+        "--data-dir",
+        "data/ultrafineweb_3b",
+        "--sha256-file",
+        "baselines/3b/data.sha256",
+        "--clean-hf-cache",
+        "--out",
+        "{step_dir}/data_verify.json"
+      ]
+    },
+    {
+      "name": "s_ctl_1",
+      "kind": "profile",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "Short control 1/2: Step 2a stack (A11 d4 + M1), reference LRs (Muon 8e-4, AdamW 6e-4). 1,500 real updates, mini cooldown 1,000 -> 1,500, frozen BF16 eval every 250",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "LR_DECAY_START_STEP": "1000",
+        "LR_DECAY_END_STEP": "1500",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "MLP_BACKEND": "fused_fp16acc",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "s_mu24",
+      "kind": "profile",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "Muon LR bracket x3 (2.4e-3, AdamW 6e-4) on Step 2a stack. 1,500 real updates, mini cooldown 1,000 -> 1,500",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "LR_DECAY_START_STEP": "1000",
+        "LR_DECAY_END_STEP": "1500",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "MLP_BACKEND": "fused_fp16acc",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8",
+        "MUON_LR": "2.4e-3"
+      }
+    },
+    {
+      "name": "s_mu32",
+      "kind": "profile",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "Muon LR bracket x4 (3.2e-3, AdamW 6e-4) on Step 2a stack. 1,500 real updates, mini cooldown 1,000 -> 1,500",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "LR_DECAY_START_STEP": "1000",
+        "LR_DECAY_END_STEP": "1500",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "MLP_BACKEND": "fused_fp16acc",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8",
+        "MUON_LR": "3.2e-3"
+      }
+    },
+    {
+      "name": "s_mu16_aw9",
+      "kind": "profile",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "AdamW LR bracket x1.5 (9e-4) on top of verified Muon x2 (1.6e-3), Step 2a stack. 1,500 real updates, mini cooldown 1,000 -> 1,500",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "LR_DECAY_START_STEP": "1000",
+        "LR_DECAY_END_STEP": "1500",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "MLP_BACKEND": "fused_fp16acc",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8",
+        "MUON_LR": "1.6e-3",
+        "ADAMW_LR": "9e-4"
+      }
+    },
+    {
+      "name": "s_mu16_aw12",
+      "kind": "profile",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "AdamW LR bracket x2 (1.2e-3) on top of verified Muon x2 (1.6e-3), Step 2a stack. 1,500 real updates, mini cooldown 1,000 -> 1,500",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "LR_DECAY_START_STEP": "1000",
+        "LR_DECAY_END_STEP": "1500",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "MLP_BACKEND": "fused_fp16acc",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8",
+        "MUON_LR": "1.6e-3",
+        "ADAMW_LR": "1.2e-3"
+      }
+    },
+    {
+      "name": "s_ctl_2",
+      "kind": "profile",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "Short control 2/2: Step 2a stack, reference LRs (noise floor with s_ctl_1 and cross-suite anchor to row 84). 1,500 real updates, mini cooldown 1,000 -> 1,500",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "1500",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "LR_DECAY_START_STEP": "1000",
+        "LR_DECAY_END_STEP": "1500",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "MLP_BACKEND": "fused_fp16acc",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "l_ctl",
+      "kind": "profile",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "data_dir": "data/ultrafineweb_3b",
+      "purpose": "Long-horizon control: Step 2a stack, reference LRs (8e-4 / 6e-4). 4,000 real updates (655.36M tokens), cooldown 3,000 -> 4,000 (25%), strictly before the 9,155 mixture boundary",
+      "env": {
+        "PROFILE_MODE": "off",
+        "MAX_STEPS": "4000",
+        "EVAL_INTERVAL": "250",
+        "SAVE_INTERVAL": "1000",
+        "FORCE_CANDIDATES": "-1",
+        "LR_DECAY_START_STEP": "3000",
+        "LR_DECAY_END_STEP": "4000",
+        "DTYPE": "fp16",
+        "FP16_ACCUM": "1",
+        "LIGER_FP16_MODE": "bf16",
+        "EVAL_DTYPE": "bf16",
+        "MLP_BACKEND": "fused_fp16acc",
+        "SPLIT_COMPILE": "1",
+        "LIGER_CHUNK_MEM_CONST": "8",
+        "ATTN_SINK_ROWSUM": "flash",
+        "NORM_BACKEND": "fused",
+        "TORCHINDUCTOR_COMPILE_THREADS": "8"
+      }
+    },
+    {
+      "name": "l_cand",
+      "kind": "script",
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "purpose": "Long-horizon candidate: pre-registered selector picks the best healthy LR from the short bracket (or verified row-84 Muon x2 = 1.6e-3 / AdamW 6e-4) and runs 4,000 real updates (cooldown 3,000 -> 4,000, strictly before 9,155) on the Step 2a stack",
+      "script": "scripts/select_and_run_long_lr.py",
+      "args": [
+        "--suite-dir",
+        "{suite_dir}",
+        "--step-dir",
+        "{step_dir}",
+        "--data-dir",
+        "data/ultrafineweb_3b",
+        "--max-steps",
+        "4000",
+        "--decay-start",
+        "3000",
+        "--decay-end",
+        "4000"
+      ]
+    },
+    {
+      "name": "step2c_report",
+      "kind": "script",
+      "skip_cooldown": true,
+      "requires": [
+        "prepare_ultrafineweb_3b"
+      ],
+      "purpose": "STEP2C_FINAL_REPORT.md and step2c_final_summary.json with the pre-registered 3B candidate and schedule decision (ledger row 86)",
+      "script": "scripts/check_step2c_final.py",
+      "args": [
+        "--suite-dir",
+        "{suite_dir}",
+        "--md-out",
+        "{suite_dir}/STEP2C_FINAL_REPORT.md",
+        "--json-out",
+        "{suite_dir}/step2c_final_summary.json"
+      ]
+    }
+  ]
+}

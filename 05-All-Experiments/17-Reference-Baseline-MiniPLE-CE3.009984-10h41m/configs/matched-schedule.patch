@@ -1,0 +1,53 @@
+diff -ruN orig/baseline/track_c.py work/baseline/track_c.py
+--- orig/baseline/track_c.py	2026-12-15 08:43:11.219624569 +0100
++++ work/baseline/track_c.py	2026-12-15 12:44:03.743145297 +0100
+@@ -5,7 +5,8 @@
+ from pathlib import Path
+ import tempfile
+ 
+-TARGET = 3.0081611946225166
++# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
++TARGET = 3.0082439556717873
+ GRID = 40_960_000
+ CAP = 2_999_910_400
+ EVAL_BATCH = 20
+diff -ruN orig/baseline/train.py work/baseline/train.py
+--- orig/baseline/train.py	2026-12-15 08:43:11.220624569 +0100
++++ work/baseline/train.py	2026-12-15 12:44:03.743145297 +0100
+@@ -227,6 +227,8 @@
+     restore.add_argument("--branch-from", type=Path)
+     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
++    p.add_argument("--stop-on-target", action="store_true",
++                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
+     return p.parse_args()
+ 
+ 
+@@ -489,6 +491,8 @@
+             raise ValueError(f"--{name.replace('_', '-')} must be positive")
+     args.out_dir.mkdir(parents=True, exist_ok=True)
+ 
++    if args.stop_on_target and not args.track_c:
++        raise ValueError("--stop-on-target needs the instrumented --track-c run")
+     if args.branch_from and not args.track_c:
+         raise ValueError("Branch runs require --track-c")
+     meter = tc.RunMeter(args) if args.track_c else None
+@@ -1005,6 +1009,8 @@
+                     meter.first = dict(point, preceding=meter.previous)
+                 meter.previous = point
+ 
++        if target_now and args.stop_on_target:
++            stop_step = done  # Publish partial_<done>.pt with target.pt, then stop.
+         roles = []
+         if target_now:
+             roles.append("target.pt")
+@@ -1037,6 +1043,9 @@
+             else:
+                 for role in roles:
+                     save(args.out_dir / role)
++        if target_now and args.stop_on_target:
++            emit("target_stop", step=done, tokens=processed, loss=val_loss)
++            break
+         if meter and flush:
+             window_start = time.perf_counter()
+ 

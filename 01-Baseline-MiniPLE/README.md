@@ -1,6 +1,5 @@
 # MiniPLE baseline
 
-
 [Project](../) · [All experiments](../05-All-Experiments/) · [Model](src/model.py) · [Trainer](src/train.py) · [Config](configs/training.json) · [Demonstration](DEMONSTRATION.md)
 
 **Dense causal decoder** · 146.5M parameters · RTX 3090 · 300 W limit

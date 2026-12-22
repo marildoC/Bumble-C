@@ -1,6 +1,5 @@
 # Sources and scope
 
-
 Bumble-C builds on the [MiniPLE challenge](https://github.com/spindro/miniple-challenge) and its [v1.0.2 distribution](https://github.com/spindro/miniple-challenge/tree/v1.0.2). The supplied reference results and frozen validation inputs come from that project. Fast16 builds on its v1.1.0 release, whose metadata and reference records are kept in `04-Fast16/configs/upstream/`. The checkpoints attached here were trained in the experiments described in this repository. 
 
 Bumble-C is joint work by [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://github.com/CiottoloMaggico), and [@AlessioCavedal](https://github.com/AlessioCavedal). The release includes the versions used for these runs. Each run records the experimental source revision and separate source digests for the published tree. IDs in the manifests refer to the development repository.

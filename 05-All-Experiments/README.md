@@ -1,6 +1,5 @@
 # All experiments
 
-
 [Project](../) · [Download results.csv](results.csv) · [Reproduction guide](../resources/)
 
 Master index of all **17 recorded runs**. Row 1 is the local 300 W baseline control; the remaining 16 runs are sorted by validation CE (lowest first). Click any run name for its code, curve, and detailed metrics.

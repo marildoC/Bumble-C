@@ -4,15 +4,15 @@
 
 Master index of all **17 recorded runs**. Row 1 is the local 300 W baseline control; the remaining 16 runs are sorted by validation CE (lowest first). Click any run name for its code, curve, and detailed metrics.
 
-**Status.** Only the four **§** reference runs are Track C results. Every other row is an **exploratory run, not a Track C result**. These runs used code with the earlier course target (3.0081611946225166), power limits of 300–310 W, mostly schedules shortened to a time budget of about six hours (the reproduced baseline, the width-384 and the stride-4 runs used the full token budget) and, in several cases, branches from shared parent checkpoints. None saved a first-crossing checkpoint under the current rule, and none reached 3.008244. They explain how the final recipes were chosen ([details](../README.md#which-results-count-for-track-c)).
+**Status.** Only the four reference runs are Track C results. Every other row is an **exploratory run, not a Track C result**. These runs used code with the earlier course target (3.0081611946225166), power limits of 300–310 W, mostly schedules shortened to a time budget of about six hours (the reproduced baseline, the width-384 and the stride-4 runs used the full token budget) and, in several cases, branches from shared parent checkpoints. None saved a first-crossing checkpoint under the current rule, and none reached 3.008244. They explain how the final recipes were chosen ([details](../README.md#which-results-count-for-track-c)).
 
 | Run | Val CE ↓ | Wall time | Updates | Tokens | HellaSwag | PIQA | ARC-E | ARC-C |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
 | [MiniPLE baseline](../01-Baseline-MiniPLE/) | 3.009509 | 11:29:14 | 18,310 | 3.00B | 32.50 | 64.20 | 53.83 | 26.45 |
-| [Reference accelerated MTP](15-Reference-Accelerated-MTP-CE3.002041-7h39m/) § ‡ | **3.002041** | 7:39:53 | 17,500 | 2.87B | 33.30 | **65.23** | 53.75 | 26.28 |
-| [Fast16](../04-Fast16/) § ‡ | 3.002137 | 7:17:06 | 17,750 | 2.91B | **33.64** | 63.98 | 53.87 | 25.34 |
-| [Reference original MTP](16-Reference-Original-MTP-CE3.003684-10h33m/) § ‡ | 3.003684 | 10:33:21 | 18,000 | 2.95B | 33.11 | 64.91 | **54.04** | 25.26 |
-| [Reference baseline](17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) § | 3.009984 | 10:41:04 | 18,310 | 3.00B | 33.19 | 64.04 | 53.75 | 25.26 |
+| [Reference accelerated MTP](15-Reference-Accelerated-MTP-CE3.002041-7h39m/) `Track C` ‡ | **3.002041** | 7:39:53 | 17,500 | 2.87B | 33.30 | **65.23** | 53.75 | 26.28 |
+| [Fast16](../04-Fast16/) `Track C` ‡ | 3.002137 | 7:17:06 | 17,750 | 2.91B | **33.64** | 63.98 | 53.87 | 25.34 |
+| [Reference original MTP](16-Reference-Original-MTP-CE3.003684-10h33m/) `Track C` ‡ | 3.003684 | 10:33:21 | 18,000 | 2.95B | 33.11 | 64.91 | **54.04** | 25.26 |
+| [Reference baseline](17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) `Track C` | 3.009984 | 10:41:04 | 18,310 | 3.00B | 33.19 | 64.04 | 53.75 | 25.26 |
 | [Accelerated MTP · 72%](../02-Accelerated-MTP/) | 3.016630 | **5:44:26** | 12,250 | 2.01B | 32.58 | 64.47 | 52.95 | 25.51 |
 | [Accelerated MTP · 12k](04-Accelerated-MTP-12k-CE3.045745-5h32m/) | 3.045745 | 5:32:10 | 12,000 | 1.97B | 31.80 | 64.25 | 52.10 | 24.40 |
 | [Complementary MTP](05-Complementary-MTP-CE3.083027-5h54m/) | 3.083027 | 5:54:38 | 9,250 | 1.52B | 31.31 | 62.40 | 51.52 | **26.54** |
@@ -26,7 +26,7 @@ Master index of all **17 recorded runs**. Row 1 is the local 300 W baseline cont
 | [Multirate copy](13-Multirate-Copy-CE3.223471-4h47m/) † | 3.223471 | 4:47:33 | 14,000 | 2.29B | 30.70 | 61.75 | 47.52 | 24.15 |
 | [Conditional values](14-Conditional-Values-CE3.306966-4h07m/) † | 3.306966 | 4:07:00 | 6,500 | 1.06B | 30.20 | 62.19 | 48.44 | 26.11 |
 
-**Legend:** **§** [Reference runs](../resources/reference-runs/) (18,310-update schedule, 350 W; Fast16 on GPU A, the other three sequentially on GPU B). **‡** Stopped early at first validation `≤ 3.008244` (Fast16 −560 updates, Ref. Accel. MTP −810, Ref. Orig. MTP −310). **†** Stopped early by training controller. Zero-shot scores are `%` (length-normalized for HellaSwag/ARC-C, raw for PIQA/ARC-E); bold marks the best score per column. Exact token counts are in [results.csv](results.csv) (width-384 totals include one failed batch).
+**Legend:** `Track C` = [Reference runs](../resources/reference-runs/) (18,310-update schedule, 350 W; Fast16 on GPU A, the other three sequentially on GPU B). **‡** Stopped early at first validation `≤ 3.008244` (Fast16 −560 updates, Ref. Accel. MTP −810, Ref. Orig. MTP −310). **†** Stopped early by training controller. Zero-shot scores are `%` (length-normalized for HellaSwag/ARC-C, raw for PIQA/ARC-E); bold marks the best score per column. Exact token counts are in [results.csv](results.csv) (width-384 totals include one failed batch).
 
 ## Key pairwise comparisons
 

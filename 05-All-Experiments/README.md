@@ -13,7 +13,7 @@ Master index of all **17 recorded runs**. Row 1 is the local 300 W baseline cont
 | [Fast16](../04-Fast16/) § ‡ | 3.002137 | 7:17:06 | 17,750 | 2.91B | **33.64** | 63.98 | 53.87 | 25.34 |
 | [Reference original MTP](16-Reference-Original-MTP-CE3.003684-10h33m/) § ‡ | 3.003684 | 10:33:21 | 18,000 | 2.95B | 33.11 | 64.91 | **54.04** | 25.26 |
 | [Reference baseline](17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) § | 3.009984 | 10:41:04 | 18,310 | 3.00B | 33.19 | 64.04 | 53.75 | 25.26 |
-| [Accelerated MTP · 72%](../02-Accelerated-MTP/) | 3.016630 | 5:44:26 | 12,250 | 2.01B | 32.58 | 64.47 | 52.95 | 25.51 |
+| [Accelerated MTP · 72%](../02-Accelerated-MTP/) | 3.016630 | **5:44:26** | 12,250 | 2.01B | 32.58 | 64.47 | 52.95 | 25.51 |
 | [Accelerated MTP · 12k](04-Accelerated-MTP-12k-CE3.045745-5h32m/) | 3.045745 | 5:32:10 | 12,000 | 1.97B | 31.80 | 64.25 | 52.10 | 24.40 |
 | [Complementary MTP](05-Complementary-MTP-CE3.083027-5h54m/) | 3.083027 | 5:54:38 | 9,250 | 1.52B | 31.31 | 62.40 | 51.52 | **26.54** |
 | [Original MTP](../03-Original-MTP/) | 3.084107 | 5:46:48 | 9,250 | 1.52B | 31.41 | 63.22 | 52.44 | 25.34 |

@@ -1,5 +1,6 @@
 # Bumble-C · Faster training for MiniPLE
 
+
 Based on the [original MiniPLE challenge](https://github.com/spindro/miniple-challenge) · Track C · Single-GPU training speed
 
 Joint work by [@marildoC](https://github.com/marildoC) · [@CiottoloMaggico](https://github.com/CiottoloMaggico) · [@AlessioCavedal](https://github.com/AlessioCavedal)

@@ -5,19 +5,22 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 import tempfile
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 REPO = "marildoC/Bumble-C"
+CHUNK_BYTES = 1024 * 1024
+PROGRESS_STEP_BYTES = 64 * 1024 * 1024
 MODEL_FOLDERS = {
     "fast16": "04-Fast16",
-    "reference-accelerated": "05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m",
-    "reference-original": "05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m",
-    "reference-baseline": "05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m",
+    "reference-accelerated": "03-Accelerated-MTP",
+    "reference-original": "02-Original-MTP",
+    "reference-baseline": "01-Baseline-MiniPLE",
 }
 
 
@@ -29,25 +32,53 @@ def index_models(entries):
     return {key: by_folder[folder] for key, folder in MODEL_FOLDERS.items()}
 
 
+def release_url(spec):
+    tag = quote(spec["tag"], safe="")
+    asset = quote(spec["asset"], safe="")
+    return f"https://github.com/{REPO}/releases/download/{tag}/{asset}"
+
+
+def expected_size(spec):
+    return spec.get("size", spec.get("bytes"))
+
+
 def verify(path, spec):
-    if not path.is_file() or path.stat().st_size != spec.get("size", spec.get("bytes")):
+    if not path.is_file() or path.stat().st_size != expected_size(spec):
         raise ValueError(f"Missing file or unexpected size: {path}")
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != spec["sha256"]:
             raise ValueError(f"SHA-256 mismatch: {path}")
 
 
-def fetch(spec, target):
+def fetch(spec, target, url=None):
     if target.exists():
         verify(target, spec)
         return
+    expected = expected_size(spec)
+    download_url = url or release_url(spec)
     target.parent.mkdir(parents=True, exist_ok=True)
+    request = Request(download_url, headers={"User-Agent": "bumble-c-model-release"})
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
-        subprocess.run(["gh", "release", "download", spec["tag"], "--repo", REPO,
-                        "--pattern", spec["asset"], "--dir", tmp], check=True)
         candidate = Path(tmp) / spec["asset"]
-        verify(candidate, spec)
-        candidate.rename(target)
+        digest = hashlib.sha256()
+        total = 0
+        next_report = PROGRESS_STEP_BYTES
+        print(f"Downloading {spec['asset']} ({expected / 1e9:.2f} GB)...", flush=True)
+        with urlopen(request, timeout=60) as response, candidate.open("wb") as stream:
+            while chunk := response.read(CHUNK_BYTES):
+                total += len(chunk)
+                if total > expected:
+                    raise ValueError(f"Download exceeds expected size: {candidate}")
+                stream.write(chunk)
+                digest.update(chunk)
+                if total >= next_report and expected:
+                    print(f"  {total / expected:.0%}", flush=True)
+                    next_report += PROGRESS_STEP_BYTES
+        if total != expected:
+            raise ValueError(f"Unexpected download size for {candidate}: expected {expected}, got {total}")
+        if digest.hexdigest() != spec["sha256"]:
+            raise ValueError(f"SHA-256 mismatch: {candidate}")
+        candidate.replace(target)
 
 
 def generate(spec, path, prompt, count):
@@ -105,9 +136,13 @@ def main():
         generate(spec, target, args.prompt, args.tokens)
     else:
         if args.action == "fetch":
-            if not target.exists() and not shutil.which("gh"):
-                parser.error("Install GitHub CLI and sign in, or download from Releases manually")
-            fetch(spec, target)
+            try:
+                fetch(spec, target)
+            except HTTPError as exc:
+                parser.exit(1, f"Download failed (HTTP {exc.code}): {release_url(spec)}\n"
+                               "Check release access or download the checkpoint manually from GitHub Releases.\n")
+            except URLError as exc:
+                parser.exit(1, f"Download failed ({exc.reason}): {release_url(spec)}\n")
         else:
             verify(target, spec)
         print(f"Verified {target.name}  {spec['sha256']}")

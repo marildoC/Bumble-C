@@ -1,5 +1,9 @@
 {
   "revision": "ee247630dabf8ece7006785c6a5f9ee5f5c447d4",
+  "snapshot": "01-Baseline-MiniPLE",
+  "patch": "configs/matched-schedule.patch",
+  "patch_sha256": "cd5b6c5ca908dcf5e255238cb130a4eeb77c9b58f156ce29a2e9c397d0ee9ca4",
+  "suite_revision": "9a8f8c9eaa325a4530e5668b7890e2a7364ebbdf",
   "archived_files": {
     "attention_sinks.py": "53fbc80c7a58d4a5777211abd736ed64be8ab0826abe17e93db44fa440c9d95d",
     "data_progress.py": "a6a8c97e015ae201f855cf07f5bb34f51718490059818b006680102e6acccda4",
@@ -25,8 +29,8 @@
     "scripts/train.sh": "2a85b58001140caea863ab4c41b14bfd2ddcc5de3e7812f253a3919325a9cc9b",
     "scripts/verify_artifacts.py": "8b99abd076f801bf551737ff740c0e9d9871c7263d4e06ce7d1581068a5e674a",
     "tokenizer_utils.py": "57f4c1e2d031ccca377c55e5bc9fdfeef4fedea533ef64fb511b612044110531",
-    "track_c.py": "0023878c80bee0b662e8181e7802d92bf5e52e37272235a0285ffe4945404f63",
-    "train.py": "ba41e22bc6d366b538451a567f4e36d5a24284b2fd60cc5d763e5924c79446cd",
+    "track_c.py": "8b076f22edc51b3cb6730bad12f0c211f79ec41d5a86a238501612d5b02406a0",
+    "train.py": "edcdecaae5fa5f461d8b137a3b09a2eea3c6ee735ed27dda8de8498ef0dab31c",
     "validation_reference.py": "6c432ed5eac2800d936dc21627bdc4c10009aa7a72dd2bd65ca9279bb7183b54"
   },
   "published_files": {
@@ -54,8 +58,8 @@
     "scripts/train.sh": "2a85b58001140caea863ab4c41b14bfd2ddcc5de3e7812f253a3919325a9cc9b",
     "scripts/verify_artifacts.py": "8b99abd076f801bf551737ff740c0e9d9871c7263d4e06ce7d1581068a5e674a",
     "tokenizer_utils.py": "57f4c1e2d031ccca377c55e5bc9fdfeef4fedea533ef64fb511b612044110531",
-    "track_c.py": "0023878c80bee0b662e8181e7802d92bf5e52e37272235a0285ffe4945404f63",
-    "train.py": "ba41e22bc6d366b538451a567f4e36d5a24284b2fd60cc5d763e5924c79446cd",
+    "track_c.py": "8b076f22edc51b3cb6730bad12f0c211f79ec41d5a86a238501612d5b02406a0",
+    "train.py": "edcdecaae5fa5f461d8b137a3b09a2eea3c6ee735ed27dda8de8498ef0dab31c",
     "validation_reference.py": "6c432ed5eac2800d936dc21627bdc4c10009aa7a72dd2bd65ca9279bb7183b54"
   }
 }

@@ -1,0 +1,864 @@
+diff --git a/experiment_report.py b/experiment_report.py
+index c604336..a21ce93 100644
+--- a/experiment_report.py
++++ b/experiment_report.py
+@@ -74,6 +74,12 @@ def process_history(directory, raw, run_id, offset):
+             cumulative += end["seconds"]
+         else:
+             cumulative = None
++    for env in segments.values():
++        restart = env.get("failed_first_step")
++        if restart:
++            receipt = next(r for r in receipts if r["segment"] == restart["segment"])
++            receipt.update(observed_tokens=restart["tokens"], complete_record=True,
++                           termination_reason=restart["reason"])
+     return receipts, segments
+ 
+ 
+@@ -336,6 +342,12 @@ def analyze(directory, ancestors=(), visiting=()):
+             result["outcome"] = "completed — qualification evidence incomplete"
+         else:
+             result["outcome"] = "completed — non-attainment"
++    elif outcome == "partial" and rows[-1].get("termination_reason") == "target_saved" and save and selected and selected.is_file():
++        result["outcome"] = "qualified"
++    elif outcome == "partial" and rows[-1].get("termination_reason") == "token_cap":
++        result["outcome"] = "completed — non-attainment"
++    elif outcome == "partial" and rows[-1].get("termination_reason"):
++        result["outcome"] = rows[-1]["termination_reason"]
+     elif proposal.get("termination_reason") and outcome != "failed":
+         result["outcome"] = "early termination"
+     result["training"]["model_config"] = latest.get("model_config")
+diff --git a/inference.py b/inference.py
+index 667e44a..98ce037 100644
+--- a/inference.py
++++ b/inference.py
+@@ -37,10 +37,12 @@ class KVGenerator:
+         self.compile_decode = compile_decode
+         self.use_cuda_graph = cuda_graph
+         self.lengths = torch.zeros(batch_size, device=weight.device, dtype=torch.int32)
+-        shape = (batch_size, model.cfg.max_seq_len, model.cfg.n_kv_heads, model.cfg.head_dim)
+-        self.cache = [(torch.empty(shape, device=weight.device, dtype=weight.dtype),
+-                       torch.empty(shape, device=weight.device, dtype=weight.dtype))
+-                      for _ in model.blocks]
++        self.lexical_history = (torch.full((batch_size, 2), -1, device=weight.device, dtype=torch.long)
++                                if model.variable_width else None)
++        self.cache = []
++        for block in model.blocks:
++            shape = (batch_size, model.cfg.max_seq_len, block.attn.cfg.n_kv_heads, model.cfg.head_dim)
++            self.cache.append((weight.new_empty(shape), weight.new_empty(shape)))
+         self.token = torch.zeros((batch_size, 1), device=weight.device, dtype=torch.long)
+         self.decode = (torch.compile(model.forward_cached, fullgraph=True, dynamic=False,
+                                      mode="max-autotune-no-cudagraphs")
+@@ -48,6 +50,11 @@ class KVGenerator:
+         self.graph = None
+         self.prepared = False
+ 
++    def _reset(self):
++        self.lengths.zero_()
++        if self.lexical_history is not None:
++            self.lexical_history.fill_(-1)
++
+     def _sample(self, logits: torch.Tensor) -> torch.Tensor:
+         if self.temperature == 0:
+             return logits.argmax(dim=-1, keepdim=True)
+@@ -69,7 +76,7 @@ class KVGenerator:
+ 
+     @torch.inference_mode()
+     def _decode_step(self):
+-        logits = self.decode(self.token, self.cache, self.lengths)
++        logits = self.decode(self.token, self.cache, self.lengths, self.lexical_history)
+         self.token.copy_(self._sample(logits))
+ 
+     @torch.inference_mode()
+@@ -85,20 +92,20 @@ class KVGenerator:
+             if self.compile_decode:
+                 prompt = torch.zeros((self.batch_size, self.prefill_chunk_size),
+                                      device=self.token.device, dtype=torch.long)
+-                self.lengths.zero_()
+-                self.decode(prompt, self.cache, self.lengths)
++                self._reset()
++                self.decode(prompt, self.cache, self.lengths, self.lexical_history)
+             for _ in range(3):
+-                self.lengths.zero_()
++                self._reset()
+                 self._decode_step()
+         torch.cuda.current_stream(self.token.device).wait_stream(stream)
+         if self.use_cuda_graph:
+-            self.lengths.zero_()
++            self._reset()
+             stream.wait_stream(torch.cuda.current_stream(self.token.device))
+             self.graph = torch.cuda.CUDAGraph()
+             with torch.cuda.graph(self.graph, stream=stream):
+                 self._decode_step()
+             torch.cuda.current_stream(self.token.device).wait_stream(stream)
+-        self.lengths.zero_()
++        self._reset()
+         self.prepared = True
+ 
+     @torch.inference_mode()
+@@ -115,7 +122,7 @@ class KVGenerator:
+         if max_new_tokens < 1 or input_ids.shape[1] + max_new_tokens > self.model.cfg.max_seq_len:
+             raise ValueError("Prompt plus generated tokens must fit max_seq_len")
+         self.prepare()
+-        self.lengths.zero_()
++        self._reset()
+         # Bound temporary activations separately from the persistent KV cache.
+         for offset in range(0, input_ids.shape[1], self.prefill_chunk_size):
+             chunk = input_ids[:, offset:offset + self.prefill_chunk_size].contiguous()
+@@ -123,7 +130,7 @@ class KVGenerator:
+             # stay eager to avoid a new compilation for every prompt length.
+             forward = (self.decode if chunk.shape[1] == self.prefill_chunk_size
+                        else self.model.forward_cached)
+-            logits = forward(chunk, self.cache, self.lengths)
++            logits = forward(chunk, self.cache, self.lengths, self.lexical_history)
+         self.token.copy_(self._sample(logits))
+         output = torch.empty((self.batch_size, max_new_tokens),
+                              device=self.token.device, dtype=torch.long)
+diff --git a/model.py b/model.py
+index 4e1fcc0..8ec9574 100644
+--- a/model.py
++++ b/model.py
+@@ -1,6 +1,6 @@
+ from __future__ import annotations
+ 
+-from dataclasses import dataclass
++from dataclasses import dataclass, fields, replace
+ import math
+ from typing import Optional
+ 
+@@ -67,6 +67,14 @@ class MiniPLEConfig:
+ 
+     @classmethod
+     def from_checkpoint(cls, config: dict) -> "MiniPLEConfig":
++        if config.get("architecture_version") in (3, 5):
++            kind = ExchangeConfig if config["architecture_version"] == 5 else WidthNgramConfig
++            required = {field.name for field in fields(kind)}
++            if not required <= config.keys():
++                raise ValueError("Incomplete width/ngram checkpoint configuration")
++            cfg = kind(**config)
++            cfg.validate()
++            return cfg
+         if config.get("architecture_version") != 2:
+             raise ValueError(
+                 "Checkpoint architecture is incompatible with MiniPLE v2. "
+@@ -77,8 +85,8 @@ class MiniPLEConfig:
+         return cfg
+ 
+     def validate(self) -> None:
+-        if self.architecture_version != 2:
+-            raise ValueError("architecture_version must be 2")
++        if self.architecture_version != type(self).architecture_version:
++            raise ValueError("Incompatible architecture version")
+         for name in ("vocab_size", "max_seq_len", "n_layers", "d_model", "d_ff",
+                      "n_heads", "n_kv_heads", "head_dim", "local_window",
+                      "ple_dim", "ce_chunk_size"):
+@@ -100,6 +108,72 @@ class MiniPLEConfig:
+             raise ValueError("loss_backend must be one of: auto, torch, liger, chunked")
+ 
+ 
++@dataclass
++class WidthNgramConfig(MiniPLEConfig):
++    architecture_version: int = 3
++    middle_start: int = 2       # zero-based, end exclusive
++    middle_end: int = 16
++    middle_width: int = 384
++    middle_ff: int = 1536
++    middle_heads: int = 4
++    middle_kv_heads: int = 2
++    ngram_buckets: int = 1 << 18
++    ngram_dim: int = 88
++    hash_multiplier: int = 1_000_003
++
++    def validate(self):
++        super().validate()
++        if not (0 < self.middle_start < self.middle_end < self.n_layers
++                and 0 < self.middle_width < self.d_model and self.middle_ff > 0
++                and self.middle_kv_heads > 0 and self.middle_heads > 0
++                and self.middle_heads % self.middle_kv_heads == 0
++                and self.middle_heads * self.head_dim <= self.middle_width):
++            raise ValueError("Invalid middle block geometry")
++        if (self.ngram_buckets < self.vocab_size or self.ngram_buckets & (self.ngram_buckets - 1)
++                or self.ngram_dim < 1 or self.hash_multiplier != 1_000_003):
++            raise ValueError("Invalid causal n-gram configuration")
++
++
++EXCHANGE_LAYERS = (5, 9, 13)  # Zero-based global blocks.
++
++
++@dataclass
++class ExchangeConfig(WidthNgramConfig):
++    architecture_version: int = 5
++
++    def validate(self):
++        super().validate()
++        for i in EXCHANGE_LAYERS:
++            if not self.middle_start <= i < self.middle_end or self.attention_pattern[i] != "G":
++                raise ValueError("Exchange requires three global blocks inside the narrow decoder")
++
++
++class ContextExchange(nn.Module):
++    def __init__(self, cfg):
++        super().__init__()
++        active = cfg.middle_width
++        bypass = cfg.d_model - active
++        self.read = nn.Linear(bypass, active, bias=False)
++        self.write = nn.Linear(active, bypass, bias=False)
++        self.eps = cfg.rms_eps
++
++    def normalized(self, x):
++        return F.rms_norm(x.float(), (x.size(-1),), eps=self.eps).to(x.dtype)
++
++
++def ngram_indices(ids, history, buckets, multiplier):
++    """History contains two preceding IDs per row, left padded with -1."""
++    joined = torch.cat((history, ids), dim=1)
++    oldest, previous = joined[:, :-2], joined[:, 1:-1]
++    mask = buckets - 1
++    bigram = (previous * multiplier + ids) & mask
++    prefix = (oldest * multiplier + previous) & mask
++    trigram = (prefix * multiplier + ids) & mask
++    indices = torch.stack((bigram, buckets + trigram), dim=-1)
++    valid = torch.stack((previous >= 0, (oldest >= 0) & (previous >= 0)), dim=-1)
++    return indices, valid, joined[:, -2:]
++
++
+ class RotaryEmbedding(nn.Module):
+     """Precomputed RoPE cache. Input layout is [B, T, H, D]."""
+ 
+@@ -299,14 +373,25 @@ class MiniPLE(nn.Module):
+             cfg.d_model, cfg.n_layers * cfg.ple_dim, bias=False
+         )
+ 
++        self.variable_width = isinstance(cfg, WidthNgramConfig)
++        if self.variable_width:
++            self.lexical_table = nn.Embedding(2 * cfg.ngram_buckets, cfg.ngram_dim)
++            self.lexical_proj = nn.Linear(2 * cfg.ngram_dim, cfg.d_model, bias=False)
++            middle = replace(cfg, d_model=cfg.middle_width, d_ff=cfg.middle_ff,
++                             n_heads=cfg.middle_heads, n_kv_heads=cfg.middle_kv_heads)
+         self.blocks = nn.ModuleList(
+             [
+-                MiniPLEBlock(cfg, is_local=(kind == "L"))
+-                for kind in cfg.attention_pattern
++                MiniPLEBlock(middle if self.variable_width and cfg.middle_start <= i < cfg.middle_end
++                             else cfg, is_local=(kind == "L"))
++                for i, kind in enumerate(cfg.attention_pattern)
+             ]
+         )
+         self.final_norm = nn.RMSNorm(cfg.d_model, eps=cfg.rms_eps)
+ 
++        self.exchanges = nn.ModuleDict()
++        if isinstance(cfg, ExchangeConfig):
++            self.exchanges.update({str(i): ContextExchange(cfg) for i in EXCHANGE_LAYERS})
++
+         # Shared local-causal mask for the portable SDPA fallback only.
+         idx = torch.arange(cfg.max_seq_len)
+         i = idx[:, None]
+@@ -320,6 +405,11 @@ class MiniPLE(nn.Module):
+ 
+         self.apply(self._init_weights)
+         self._zero_init_residual_projections()
++        for exchange in self.exchanges.values():
++            nn.init.zeros_(exchange.read.weight)
++            nn.init.zeros_(exchange.write.weight)
++        if self.variable_width:
++            nn.init.zeros_(self.lexical_table.weight)
+ 
+     @staticmethod
+     def _init_weights(module: nn.Module) -> None:
+@@ -359,7 +449,7 @@ class MiniPLE(nn.Module):
+         )
+         return (static + contextual) * (1.0 / math.sqrt(2.0))
+ 
+-    def _decoder(self, input_ids: torch.Tensor, kv_cache=None, cache_lengths=None) -> torch.Tensor:
++    def _decoder(self, input_ids: torch.Tensor, kv_cache=None, cache_lengths=None, lexical_history=None) -> torch.Tensor:
+         _, t = input_ids.shape
+         if t > self.cfg.max_seq_len:
+             raise ValueError(
+@@ -367,29 +457,56 @@ class MiniPLE(nn.Module):
+             )
+ 
+         token_emb = self._cast_embedding_activation(self.token_embedding(input_ids))
+-        x = token_emb * math.sqrt(self.cfg.d_model)
++        stem = token_emb
++        if self.variable_width:
++            if kv_cache is None:
++                history = input_ids.new_full((input_ids.size(0), 2), -1)
++            else:
++                if lexical_history is None:
++                    raise ValueError("Cached n-gram decode requires per-row history")
++                required = cache_lengths.new_tensor([2, 1])
++                history = torch.where(cache_lengths[:, None] >= required, lexical_history, -1)
++            indices, valid, next_history = ngram_indices(input_ids, history, self.cfg.ngram_buckets,
++                                                        self.cfg.hash_multiplier)
++            rows = self.lexical_table(indices).to(token_emb.dtype)
++            lexical = (rows * valid.unsqueeze(-1)).flatten(-2)
++            stem = token_emb + self.lexical_proj(lexical).to(token_emb.dtype)
++        x = stem * math.sqrt(self.cfg.d_model)
+         # Split once so backward assembles layer gradients together.
+         layer_ples = self._build_ple(input_ids, token_emb).unbind(dim=2)
+         mask = self.local_mask[:t, :t]
+ 
+         for index, (block, layer_ple) in enumerate(zip(self.blocks, layer_ples)):
++            if self.variable_width:
++                if index == self.cfg.middle_start:
++                    active, bypass = x.split((self.cfg.middle_width, self.cfg.d_model - self.cfg.middle_width), dim=-1)
++                    x = active.contiguous()
++                elif index == self.cfg.middle_end:
++                    x = torch.cat((x, bypass), dim=-1)
++            exchange = self.exchanges[str(index)] if str(index) in self.exchanges else None
++            if exchange is not None:
++                x = x + exchange.read(exchange.normalized(bypass)).to(x.dtype)
+             if self.cfg.gradient_checkpointing and self.training:
+                 x = checkpoint(block, x, layer_ple, mask, use_reentrant=False)
+             else:
+                 x = block(x, layer_ple, mask,
+                           kv_cache[index] if kv_cache is not None else None, cache_lengths)
++            if exchange is not None:
++                bypass = bypass + exchange.write(exchange.normalized(x)).to(bypass.dtype)
+ 
+         hidden = self.final_norm(x).to(x.dtype)
+         if cache_lengths is not None:
++            if self.variable_width:
++                lexical_history.copy_(next_history)
+             cache_lengths.add_(t)
+         return hidden
+ 
+-    def forward_cached(self, input_ids: torch.Tensor, kv_cache, cache_lengths) -> torch.Tensor:
++    def forward_cached(self, input_ids: torch.Tensor, kv_cache, cache_lengths, lexical_history=None) -> torch.Tensor:
+         """Append tokens to the inference cache and project only the final position.
+ 
+         Use inference.KVGenerator to allocate caches and enforce context bounds.
+         """
+-        hidden = self._decoder(input_ids, kv_cache, cache_lengths)
++        hidden = self._decoder(input_ids, kv_cache, cache_lengths, lexical_history)
+         return F.linear(hidden[:, -1], self.token_embedding.weight)
+ 
+     @staticmethod
+diff --git a/muon.py b/muon.py
+index 732efd0..356d783 100644
+--- a/muon.py
++++ b/muon.py
+@@ -60,6 +60,8 @@ class MuonAdamW(torch.optim.Optimizer):
+             if isinstance(module, (nn.Embedding, nn.RMSNorm))
+             for p in module.parameters(recurse=False)
+         }
++        qkv_splits = {id(block.attn.qkv_proj.weight): [block.attn.q_width, block.attn.kv_width, block.attn.kv_width]
++                      for block in model.blocks}
+         hidden, auxiliary, names, aux_names, splits = [], [], [], [], []
+         for name, p in model.named_parameters():
+             if not p.requires_grad:
+@@ -74,12 +76,7 @@ class MuonAdamW(torch.optim.Optimizer):
+                     raise ValueError(f"Muon expects a hidden matrix: {name}")
+                 hidden.append(p)
+                 names.append(name)
+-                if name.endswith(".attn.qkv_proj.weight"):
+-                    q = model.cfg.n_heads * model.cfg.head_dim
+-                    kv = model.cfg.n_kv_heads * model.cfg.head_dim
+-                    sizes = [q, kv, kv]
+-                else:
+-                    sizes = [p.shape[0]]
++                sizes = qkv_splits.get(id(p), [p.shape[0]])
+                 if sum(sizes) != p.shape[0]:
+                     raise ValueError(f"Invalid Muon projection split: {name}")
+                 splits.append(sizes)
+@@ -116,6 +113,11 @@ class MuonAdamW(torch.optim.Optimizer):
+                 buckets.setdefault(key, []).append((p, offset, rows))
+                 offset += rows
+         self._buckets = list(buckets.values())
++        if compile_ns and model.variable_width:
++            # One compiled function serves all static shapes (and possible view strides).
++            # The stock Dynamo limit of eight is too small for this layout.
++            torch._dynamo.config.recompile_limit = max(torch._dynamo.config.recompile_limit,
++                                                       2 * len(self._buckets) + 2)
+         self._lr = torch.zeros((), device=hidden[0].device, dtype=torch.float32)
+         self.record_diagnostics = False
+         self._diagnostics = {}
+@@ -187,6 +189,36 @@ class MuonAdamW(torch.optim.Optimizer):
+         state["adamw"] = self.adamw.state_dict()
+         return state
+ 
++    def load_exchange_parent(self, saved, new_names):
++        """Extend the pinned v3 optimizer layout, keeping strict v5 recovery unchanged."""
++        hidden, aux = saved["param_groups"]
++        target_hidden, target_aux = self.state_dict()["param_groups"]
++        old_names = hidden["param_names"]
++        names = target_hidden["param_names"]
++        if (len(new_names) != 6 or set(names) - set(old_names) != new_names
++                or set(old_names) - set(names) or len(set(old_names)) != len(old_names)
++                or aux["param_names"] != target_aux["param_names"]):
++            raise ValueError("Invalid exchange optimizer inventory")
++        indices = {name: index for index, name in enumerate(names)}
++        state = {}
++        for old_id, name, shape, split in zip(hidden["params"], old_names, hidden["shapes"],
++                                               hidden["splits"], strict=True):
++            i = indices[name]
++            buf = saved["state"][old_id]["momentum_buffer"]
++            if (shape != target_hidden["shapes"][i] or split != target_hidden["splits"][i]
++                    or list(buf.shape) != shape or buf.dtype != torch.float32):
++                raise ValueError(f"Invalid inherited Muon state for {name}")
++            state[target_hidden["params"][i]] = saved["state"][old_id]
++        if len(state) != len(saved["state"]):
++            raise ValueError("Unexpected parent Muon state")
++        group = dict(hidden)
++        for key in ("params", "param_names", "shapes", "splits"):
++            group[key] = target_hidden[key]
++        # AdamW has its own ID namespace. Its names and order are identical.
++        self.load_state_dict(dict(saved, state=state,
++                                  param_groups=[group, dict(aux, params=target_aux["params"])]))
++        # Muon creates zero momentum for newly learned matrices on their first step.
++
+     def load_state_dict(self, state_dict):
+         if state_dict.get("muon_version") != 1 or "adamw" not in state_dict:
+             raise ValueError("Expected a MuonAdamW v1 checkpoint")
+diff --git a/scripts/track_c_launch.py b/scripts/track_c_launch.py
+index 80e97d3..2254a5e 100644
+--- a/scripts/track_c_launch.py
++++ b/scripts/track_c_launch.py
+@@ -16,7 +16,7 @@ import uuid
+ ROOT = Path(__file__).resolve().parents[1]
+ sys.path.insert(0, str(ROOT))
+ from data_progress import read_progress
+-from track_c import MANIFEST, STREAMS, finish_interrupted_append, write_json
++from track_c import MANIFEST, STREAMS, EXCHANGE_TRAIN_SECONDS, WIDTH_TRAIN_SECONDS, prior_training_seconds, finish_interrupted_append, write_json
+ from validation_reference import sha256_file, verify_tokenizer_reference, verify_validation_reference
+ 
+ 
+@@ -57,7 +57,33 @@ def query(*command):
+     return subprocess.check_output(command, cwd=ROOT, text=True).strip()
+ 
+ 
++def failed_first_step(out, data, command):
++    """Authorize a cold seed reset only for a documented first-step Muon compile failure."""
++    from track_c import events
++    rows = events(out)
++    attempts = [json.loads(line)["segment"] for line in (out/"attempts.jsonl").read_text().splitlines()]
++    if len(attempts) != 1 or [r["event"] for r in rows] != ["start", "training_start"]:
++        raise ValueError("First-step retry requires exactly one pre-update failed segment")
++    directory = out/"segments"/attempts[0]
++    env = json.loads((directory/"environment.json").read_text())
++    exit_record = json.loads((directory/"exit.json").read_text())
++    trace = (out/"train.log").read_text()
++    if (exit_record["returncode"] == 0 or any(out.glob("*.pt")) or
++            env["command"] != [arg for arg in command if arg != "--retry-first-muon-step"] or
++            env["run_id"] != (out/"run_id").read_text().strip() or
++            any(r["segment"] != attempts[0] or r["step"] != 0 for r in rows) or
++            env["corpus"] != json.loads((data/MANIFEST).read_text()) or
++            "scaler.step(optimizer)" not in trace or "function: 'update_bucket'" not in trace or
++            "torch._dynamo.exc.FailOnRecompileLimitHit:" not in trace):
++        raise ValueError("Cannot establish exact first-step exposure from immutable run evidence")
++    tokens = rows[0]["schedule"]["tokens_per_step"]
++    return dict(segment=attempts[0], tokens=tokens, seconds=exit_record["seconds"],
++                reason="first Muon step failed after accumulated backward",
++                train_log_sha256=sha256_file(out/"train.log"))
++
++
+ def launch(out, data, command):
++    retry = failed_first_step(out, data, command) if "--retry-first-muon-step" in command else None
+     segment = uuid.uuid4().hex
+     directory = out / "segments" / segment
+     directory.mkdir(parents=True)
+@@ -104,6 +130,16 @@ def launch(out, data, command):
+     if proposal.exists():
+         facts["proposal_at_launch"] = json.loads(proposal.read_text())
+     facts["storage_filesystem"] = query("stat", "-f", "-c", "%T", out)
++    if retry:
++        facts["failed_first_step"] = retry
++    remaining = None
++    if "--width384-ngram" in command:
++        prior = prior_training_seconds(out)
++        limit = EXCHANGE_TRAIN_SECONDS if "--context-exchange" in command else WIDTH_TRAIN_SECONDS
++        remaining = limit - prior
++        if remaining <= 120:
++            raise ValueError("Insufficient cumulative training budget")
++        facts["prior_training_seconds"] = prior
+     write_json(directory / "environment.json", facts)
+     with (out / "attempts.jsonl").open("a") as attempts:
+         attempts.write(json.dumps(dict(segment=segment, time_unix=time.time())) + "\n")
+@@ -116,7 +152,7 @@ def launch(out, data, command):
+         env["MINIPLE_LAUNCH_NS"] = str(start)
+         rc = 1
+         try:
+-            rc = subprocess.call(command, env=env)
++            rc = subprocess.call(command, env=env, timeout=remaining)
+         finally:
+             end = time.monotonic_ns()
+             write_json(directory / "exit.json", dict(start_unix=start_wall, end_unix=time.time(),
+diff --git a/scripts/train.sh b/scripts/train.sh
+index cc8b8a0..29b5ef9 100644
+--- a/scripts/train.sh
++++ b/scripts/train.sh
+@@ -17,6 +17,9 @@ export PYTHONUNBUFFERED=1
+ mkdir -p "$out_dir"
+ exec 9>"$out_dir/job.lock"
+ flock -n 9 || { echo "A job already owns $out_dir" >&2; exit 1; }
++retry=0
++width=0
++exchange=0
+ resume=0
+ track=0
+ branch=0
+@@ -25,6 +28,9 @@ original=("$@")
+ while (( $# )); do
+   case "$1" in
+     --track-c) track=1 ;;
++    --width384-ngram) width=1 ;;
++    --context-exchange) exchange=1 ;;
++    --retry-first-muon-step) retry=1 ;;
+     --resume|--branch-from|--stop-after-update|--resume=*|--branch-from=*|--stop-after-update=*)
+       key="${1%%=*}"
+       if [[ "$1" == *=* ]]; then value="${1#*=}"; else shift; value="${1:?missing option value}"; fi
+@@ -41,7 +47,13 @@ set -- "${original[@]}"
+ if (( (resume && branch) || (branch && ! track) )); then
+   echo "Use --track-c for a branch; choose one checkpoint input." >&2; exit 2
+ fi
+-if (( ! resume )) && [[ -e "$out_dir/metrics.jsonl" || -e "$out_dir/latest.pt" || -e "$out_dir/run_id" ]]; then
++if (( exchange && (!width || !track || retry || !(branch || resume)) )); then
++  echo "Context exchange requires the width experiment and a branch or resume checkpoint." >&2; exit 2
++fi
++if (( retry && (!width || !track || resume || branch) )); then
++  echo "First-step retry requires the width experiment and its failed launch evidence." >&2; exit 1
++fi
++if (( ! resume && ! retry )) && [[ -e "$out_dir/metrics.jsonl" || -e "$out_dir/latest.pt" || -e "$out_dir/run_id" ]]; then
+   echo "Output directory already contains training. Use OUT_DIR for a fresh run or --resume PATH." >&2
+   exit 1
+ fi
+diff --git a/track_c.py b/track_c.py
+index dac9682..0932ecc 100644
+--- a/track_c.py
++++ b/track_c.py
+@@ -5,8 +5,7 @@ import os
+ from pathlib import Path
+ import tempfile
+ 
+-# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
+-TARGET = 3.0082439556717873
++TARGET = 3.0081611946225166
+ GRID = 40_960_000
+ CAP = 2_999_910_400
+ EVAL_BATCH = 20
+@@ -151,6 +150,82 @@ def publish_checkpoint(out_dir, roles, save, segment):
+         staging.with_suffix(".tmp").unlink(missing_ok=True)
+ 
+ 
++EXCHANGE_TRAIN_SECONDS = 16_200
++EXCHANGE_PARENT_SHA256 = "014e06920da28629076184a6bf7a93eb1241e4b4a962a054e140c5615054a7a1"
++EXCHANGE_PARENT = dict(run_id="cc798b3e45ba434cbdf15152fc6f963c",
++                       segment="24be1685d3d443679140a1a6f4816226", completed_updates=9155,
++                       tokens=1499955200, replay_bound=163840, exposure_exact=True, first=None)
++WIDTH_TRAIN_SECONDS = 30_600
++WIDTH_SAVE_RESERVE = 120
++
++
++def prior_training_seconds(out):
++    attempts = out / "attempts.jsonl"
++    seconds = 0.0
++    if attempts.exists():
++        for line in attempts.read_text().splitlines():
++            segment = json.loads(line)["segment"]
++            receipt = out / "segments" / segment / "exit.json"
++            duration = json.loads(receipt.read_text())["seconds"]
++            if not math.isfinite(duration) or duration < 0:
++                raise ValueError("Invalid training duration in prior segment")
++            seconds += duration
++    return seconds
++
++
++class WidthSpending:
++    """Track only complete same-segment wall intervals between scheduled validations."""
++    def __init__(self, meter, limit=WIDTH_TRAIN_SECONDS):
++        self.limit = limit
++        self.meter = meter
++        self.prior = meter.environment.get("prior_training_seconds", 0.)
++        self.anchor = None
++        self.full_since_anchor = True
++        self.full_intervals = []
++        self.step_seconds = 0.
++
++    def observe_window(self, full, seconds, updates):
++        self.full_since_anchor &= full
++        self.step_seconds = seconds / updates
++
++    def decide(self, done, stop_step, validated, log_interval):
++        spent = self.prior + self.meter.now()
++        if done == 1000 and self.limit == WIDTH_TRAIN_SECONDS:
++            rows = surviving(events(self.meter.out))
++            rates = []
++            for start in (250, 500, 750):
++                windows = [r for r in rows if r["event"] == "train" and
++                           start <= r["step"] - r["averaged_steps"] < r["step"] <= start + 250]
++                if sum(r["averaged_steps"] for r in windows) != 250:
++                    raise ValueError("Incomplete width feasibility timing evidence")
++                rates.append(sum(r["training_seconds"] for r in windows) / 250)
++            projected = spent + 14000 * min(rates) + WIDTH_SAVE_RESERVE
++            self.meter.emit("spending", step=done, check="early", seconds_spent=spent,
++                            seconds_per_update=rates, projected_seconds=projected,
++                            limit_seconds=self.limit, passed=projected <= self.limit)
++            if projected > self.limit:
++                return "early_spending_stop"
++        if validated:
++            if self.anchor and done - self.anchor[0] == 250 and self.full_since_anchor:
++                self.full_intervals = (self.full_intervals + [spent - self.anchor[1]])[-2:]
++            else:
++                self.full_intervals.clear()
++            self.anchor = (done, spent)
++            self.full_since_anchor = True
++            if self.full_intervals and done >= 13000 and done < stop_step:
++                next_updates = min(250, stop_step - done)
++                projected = spent + max(self.full_intervals) * next_updates / 250 + WIDTH_SAVE_RESERVE
++                self.meter.emit("spending", step=done, check="full_head", seconds_spent=spent,
++                                full_interval_seconds=self.full_intervals, next_updates=next_updates,
++                                projected_seconds=projected, limit_seconds=self.limit,
++                                passed=projected <= self.limit)
++                if projected > self.limit:
++                    return "full_head_budget_stop"
++        if spent + self.step_seconds * min(log_interval, stop_step - done) + WIDTH_SAVE_RESERVE >= self.limit:
++            return "training_budget_stop"
++        return None
++
++
+ class RunMeter:
+     def __init__(self, args):
+         import time
+@@ -166,6 +241,7 @@ class RunMeter:
+         core = {"model.py", "train.py", "muon.py", "sampled_softmax.py", "attention_sinks.py",
+                 "track_c.py", "data_progress.py", "validation_reference.py"}
+         self.sources = {name: h for name, h in self.environment.get("source_sha256", {}).items() if name in core}
++        self.exchange_parent = None
+         self.parent = None
+         self.previous = None
+         self.first = None
+@@ -188,7 +264,7 @@ class RunMeter:
+         return dict(version=1, run_id=self.run_id, segment=self.segment, completed_updates=step,
+                     sources=self.sources, tokens=self.tokens, exposure_exact=self.exposure_exact,
+                     replay_bound=self.replay_bound, corpus=self.corpus, previous=self.previous,
+-                    first=self.first)
++                    first=self.first, **({"exchange_parent": self.exchange_parent} if self.exchange_parent else {}))
+ 
+     def restore(self, ckpt, args, path):
+         from validation_reference import sha256_file
+@@ -198,8 +274,27 @@ class RunMeter:
+                 or state.get("completed_updates") != step
+                 or state.get("tokens") != step * ckpt["schedule"]["tokens_per_step"]):
+             raise ValueError("Invalid Track C checkpoint accounting or corpus identity")
+-        if state.get("sources") != self.sources:
++        digest = sha256_file(path)
++        exchange = getattr(args, "context_exchange", None)
++        migration = bool(exchange and args.branch_from)
++        if migration:
++            if (digest != EXCHANGE_PARENT_SHA256
++                    or any(state.get(k) != v for k, v in EXCHANGE_PARENT.items())
++                    or ckpt["model_config"]["architecture_version"] != 3):
++                raise ValueError("Exchange requires the verified width-384 mixture checkpoint")
++            parent_sources = state["sources"]
++            modified = {"model.py", "muon.py", "train.py", "track_c.py"}
++            if parent_sources.keys() != self.sources.keys() or any(
++                parent_sources[k] != h for k, h in self.sources.items() if k not in modified
++            ):
++                raise ValueError("Unrelated source change in exchange branch")
++            self.exchange_parent = digest
++        elif state.get("sources") != self.sources:
+             raise ValueError("Continuation source mismatch; future interventions need an explicit compatible branch contract")
++        if exchange and not migration:
++            if state.get("exchange_parent") != EXCHANGE_PARENT_SHA256:
++                raise ValueError("Missing exchange parent lineage on recovery")
++            self.exchange_parent = state["exchange_parent"]
+         for key in ("model", "optimizer", "scaler", "schedule", "loader_states",
+                     "torch_rng", "numpy_rng", "python_rng"):
+             if key not in ckpt:
+@@ -218,7 +313,9 @@ class RunMeter:
+                 or ("sampled_softmax" in required_loaders and "sweep_offset" not in loaders["sampled_softmax"])):
+             raise ValueError("Incomplete checkpoint continuation state")
+         for key, value in vars(args).items():
+-            if key not in {"resume", "branch_from", "out_dir", "data_dir", "stop_after_update"}:
++            if key == "context_exchange" and migration:
++                continue
++            if key not in {"resume", "branch_from", "out_dir", "data_dir", "stop_after_update", "retry_first_muon_step"}:
+                 if ckpt["args"].get(key) != value:
+                     raise ValueError(f"Checkpoint execution configuration mismatch: {key}")
+         same_run = state["run_id"] == self.run_id
+@@ -226,7 +323,7 @@ class RunMeter:
+             raise ValueError("Recovery requires the same run; branching requires a fresh run")
+         self.parent = dict(run_id=state["run_id"], segment=state["segment"],
+                            step=step, tokens=state["tokens"], replay_bound=state["replay_bound"],
+-                           exposure_exact=state["exposure_exact"], sha256=sha256_file(path),
++                           exposure_exact=state["exposure_exact"], sha256=digest,
+                            checkpoint=path.name)
+         self.replay_bound = state["replay_bound"]
+         self.exposure_exact = state["exposure_exact"]
+diff --git a/train.py b/train.py
+index 22f4392..1b4c29f 100644
+--- a/train.py
++++ b/train.py
+@@ -18,7 +18,7 @@ import numpy as np
+ import torch
+ import torch.nn as nn
+ 
+-from model import MiniPLE, MiniPLEConfig
++from model import ExchangeConfig, MiniPLE, MiniPLEConfig, WidthNgramConfig
+ from muon import MuonAdamW
+ from sampled_softmax import CandidateBuilder, pr360_candidate_count, schedule_transitions
+ from data_progress import read_progress, wait_for_tokens
+@@ -225,10 +225,11 @@ def parse_args():
+     restore = p.add_mutually_exclusive_group()
+     restore.add_argument("--resume", type=Path, default=None)
+     restore.add_argument("--branch-from", type=Path)
++    p.add_argument("--retry-first-muon-step", action="store_true", default=None, help="Restart a verified failed first Muon step and charge replay")
++    p.add_argument("--context-exchange", action="store_true", default=None, help="Activate the pinned width-384 checkpoint exchange treatment")
++    p.add_argument("--width384-ngram", action="store_true", default=None, help="Track C variable-width causal lexical experiment")
+     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
+-    p.add_argument("--stop-on-target", action="store_true",
+-                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
+     return p.parse_args()
+ 
+ 
+@@ -491,11 +492,20 @@ def main():
+             raise ValueError(f"--{name.replace('_', '-')} must be positive")
+     args.out_dir.mkdir(parents=True, exist_ok=True)
+ 
+-    if args.stop_on_target and not args.track_c:
+-        raise ValueError("--stop-on-target needs the instrumented --track-c run")
+     if args.branch_from and not args.track_c:
+         raise ValueError("Branch runs require --track-c")
++    migrate_exchange = bool(args.context_exchange and args.branch_from)
++    if args.context_exchange and not (args.track_c and args.width384_ngram and (args.branch_from or args.resume)):
++        raise ValueError("Context exchange requires its parent branch or child recovery")
++    if args.width384_ngram and (not args.track_c or (args.branch_from and not migrate_exchange)):
++        raise ValueError("Width/ngram requires a scratch Track C run or its own recovery")
+     meter = tc.RunMeter(args) if args.track_c else None
++    spending = tc.WidthSpending(meter, limit=tc.EXCHANGE_TRAIN_SECONDS if args.context_exchange else tc.WIDTH_TRAIN_SECONDS) if args.width384_ngram else None
++    if args.retry_first_muon_step:
++        if not spending or not meter.environment.get("failed_first_step") or args.resume or args.branch_from:
++            raise ValueError("Missing audited first-step restart evidence")
++        meter.replay_bound = meter.environment["failed_first_step"]["tokens"]
++    termination = None
+     if meter and (args.seq_len != tc.CONTEXT or args.eval_sequences != tc.EVAL_ROWS):
+         raise ValueError("Track C requires the frozen context and validation row count")
+ 
+@@ -540,10 +550,21 @@ def main():
+         if ckpt.get("optimizer", {}).get("muon_version") != 1:
+             raise ValueError("Resume requires a MuonAdamW v1 checkpoint")
+         cfg = MiniPLEConfig.from_checkpoint(ckpt["model_config"])
++        expected_version = 2
++        if args.width384_ngram:
++            expected_version = 5 if args.context_exchange and not migrate_exchange else 3
++        if cfg.architecture_version != expected_version:
++            raise ValueError("Width/ngram checkpoint and execution mode disagree")
++        if migrate_exchange:
++            cfg = ExchangeConfig(**dict(asdict(cfg), architecture_version=5))
++        if spending and (meter.first or any("target.pt" in r.get("roles", ())
++                                           for r in tc.events(args.out_dir))):
++            raise ValueError("Target observation already recorded; reconcile its publication before recovery")
+         if cfg.vocab_size != vocab_size or cfg.max_seq_len != args.seq_len:
+             raise ValueError("Resume vocabulary/context mismatch; keep data and --seq-len unchanged")
+     else:
+-        cfg = MiniPLEConfig(vocab_size=vocab_size, max_seq_len=args.seq_len)
++        config_type = WidthNgramConfig if args.width384_ngram else MiniPLEConfig
++        cfg = config_type(vocab_size=vocab_size, max_seq_len=args.seq_len)
+     cfg.attn_backend = args.attn
+     cfg.loss_backend = args.loss_backend
+     cfg.gradient_checkpointing = args.grad_checkpointing
+@@ -557,7 +578,7 @@ def main():
+     print(f"position encoding: local=RoPE; global={'NoPE' if cfg.global_nope else 'RoPE'}")
+     print(f"attention layout: {cfg.attention_pattern}")
+     print(f"attention windows: local={cfg.local_window}; global/context={cfg.max_seq_len}")
+-    print(f"learned attention sinks: {cfg.n_layers * cfg.n_heads} (one logit per head)")
++    print(f"learned attention sinks: {sum(block.attn.cfg.n_heads for block in raw_model.blocks)} (one logit per head)")
+ 
+     optimizer = make_optimizer(raw_model, args, device)
+     scaler = torch.amp.GradScaler(
+@@ -713,8 +734,15 @@ def main():
+ 
+     start_step = 0
+     if ckpt is not None:
+-        raw_model.load_state_dict(ckpt["model"])
+-        optimizer.load_state_dict(ckpt["optimizer"])
++        if migrate_exchange:
++            tensors = {"exchanges." + name: p.detach() for name, p in raw_model.exchanges.named_parameters()}
++            if len(tensors) != 6 or tensors.keys() & ckpt["model"].keys():
++                raise ValueError("Unexpected exchange matrices in parent or child")
++            raw_model.load_state_dict({**ckpt["model"], **tensors}, strict=True)
++            optimizer.load_exchange_parent(ckpt["optimizer"], set(tensors))
++        else:
++            raw_model.load_state_dict(ckpt["model"])
++            optimizer.load_state_dict(ckpt["optimizer"])
+         for key in ("weight_decay", "beta1", "beta2", "grad_clip"):
+             previous = ckpt.get("args", {}).get(key, getattr(args, key))
+             if previous != getattr(args, key):
+@@ -824,6 +852,8 @@ def main():
+         total_parameters = sum(p.numel() for p in raw_model.parameters())
+         # Exact tied output reads every token-embedding row; each input uses one PLE row.
+         exact_active = total_parameters - (cfg.vocab_size-1)*cfg.n_layers*cfg.ple_dim
++        if spending:
++            exact_active -= 2 * (cfg.ngram_buckets - 1) * cfg.ngram_dim
+         start_fields = dict(launch_monotonic_ns=meter.launch, active_exact_head=exact_active,
+                             deployed=total_parameters, auxiliary=0, run_id=meter.run_id,
+                             parent=meter.parent, tokens=meter.tokens,
+@@ -832,6 +862,10 @@ def main():
+                             trainable=raw_model.num_parameters(), device=device.type,
+                             torch_version=str(torch.__version__), cuda_version=torch.version.cuda,
+                             validation_batch=tc.EVAL_BATCH)
++        if spending:
++            start_fields["optimizer_coverage"] = {
++                group["kind"]: dict(parameters=sum(p.numel() for p in group["params"]),
++                                    tensors=len(group["params"])) for group in optimizer.param_groups}
+     emit("start", step=start_step, total_steps=total_steps,
+          resume=str(args.resume) if args.resume else None,
+          args={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
+@@ -979,6 +1013,8 @@ def main():
+                            **optimizer.diagnostics()})
+             if meter:
+                 seen_regimes.add((stage, tuple(sorted(widths))))
++            if spending:
++                spending.observe_window(p_min == vocab_size, elapsed, recent_steps)
+             widths.clear()
+             recent_loss.zero_()
+             recent_steps = 0
+@@ -1009,8 +1045,15 @@ def main():
+                     meter.first = dict(point, preceding=meter.previous)
+                 meter.previous = point
+ 
+-        if target_now and args.stop_on_target:
+-            stop_step = done  # Publish partial_<done>.pt with target.pt, then stop.
++        if spending and flush:
++            if target_now:
++                termination = "target_saved"
++            elif processed + meter.replay_bound == tc.CAP:
++                termination = "token_cap"
++            else:
++                termination = spending.decide(done, stop_step, evaluate_now, args.log_interval)
++            if termination:
++                stop_step = done
+         roles = []
+         if target_now:
+             roles.append("target.pt")
+@@ -1022,7 +1065,7 @@ def main():
+             roles.append("latest.pt")
+         if done == total_steps:
+             roles.append("final_l3_mix.pt")
+-        elif done == stop_step:
++        elif done == stop_step and termination != "target_saved":
+             roles.append(f"partial_{done}.pt")
+         if roles:
+             t0 = time.perf_counter()
+@@ -1043,8 +1086,7 @@ def main():
+             else:
+                 for role in roles:
+                     save(args.out_dir / role)
+-        if target_now and args.stop_on_target:
+-            emit("target_stop", step=done, tokens=processed, loss=val_loss)
++        if termination:
+             break
+         if meter and flush:
+             window_start = time.perf_counter()
+@@ -1056,7 +1098,9 @@ def main():
+                         states, args, schedule, scaler)
+     status = "complete" if stop_step == total_steps else "partial"
+     final_role = "final_l3_mix.pt" if status == "complete" else f"partial_{stop_step}.pt"
+-    emit(status, step=stop_step, tokens=meter.tokens if meter else stop_step * tokens_per_step,
++    if termination == "target_saved":
++        final_role = "target.pt"
++    emit(status, termination_reason=termination, step=stop_step, tokens=meter.tokens if meter else stop_step * tokens_per_step,
+          checkpoint=final_role if meter else str(args.out_dir / final_role), **memory())
+     if meter or args.stop_after_update is not None:
+         (args.out_dir / "status").write_text(status + "\n")

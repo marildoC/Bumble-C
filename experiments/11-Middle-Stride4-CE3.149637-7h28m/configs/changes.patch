@@ -1,0 +1,357 @@
+diff --git a/model.py b/model.py
+index 4e1fcc0..34329d0 100644
+--- a/model.py
++++ b/model.py
+@@ -113,10 +113,13 @@ class RotaryEmbedding(nn.Module):
+         self.register_buffer("cos", freqs.cos(), persistent=False)
+         self.register_buffer("sin", freqs.sin(), persistent=False)
+ 
+-    def forward(self, x: torch.Tensor) -> torch.Tensor:
++    def forward(self, x: torch.Tensor, positions=None) -> torch.Tensor:
+         t = x.size(1)
+         cos = self.cos[:t].to(device=x.device, dtype=x.dtype)[None, :, None, :]
+         sin = self.sin[:t].to(device=x.device, dtype=x.dtype)[None, :, None, :]
++        if positions is not None:
++            cos = self.cos[positions].to(x.dtype).unsqueeze(2)
++            sin = self.sin[positions].to(x.dtype).unsqueeze(2)
+         x_even = x[..., 0::2]
+         x_odd = x[..., 1::2]
+         y_even = x_even * cos - x_odd * sin
+@@ -169,7 +172,7 @@ class GQAAttention(nn.Module):
+                 and x.dtype in {torch.float16, torch.bfloat16})
+ 
+     def forward(self, x: torch.Tensor, local_mask: Optional[torch.Tensor],
+-                kv_cache=None, cache_lengths=None) -> torch.Tensor:
++                kv_cache=None, cache_lengths=None, positions=None) -> torch.Tensor:
+         b, t, _ = x.shape
+         h = self.norm(x)
+ 
+@@ -195,14 +198,15 @@ class GQAAttention(nn.Module):
+             return self.out_proj(out.reshape(b, t, self.q_width))
+ 
+         if self.rope is not None:
+-            q = self.rope(q)
+-            k = self.rope(k)
++            q = self.rope(q, positions)
++            k = self.rope(k, positions)
+ 
+         if self._use_flash(q):
+             # FlashAttention supports GQA without physically duplicating K/V heads.
+             window = (self.cfg.local_window - 1, 0) if self.is_local else (-1, -1)
+             dropout_p = self.cfg.dropout if self.training else 0.0
+-            out = flash_attention_with_sink(q, k, v, self.sink_logits, dropout_p, window[0])
++            left = window[0] if positions is None or not self.is_local else window[0] // 4
++            out = flash_attention_with_sink(q, k, v, self.sink_logits, dropout_p, left)
+             out = out.reshape(b, t, self.q_width)
+         else:
+             # Portable SDPA fallback. K/V expansion is less memory-efficient than the
+@@ -267,8 +271,9 @@ class MiniPLEBlock(nn.Module):
+         local_mask: Optional[torch.Tensor],
+         kv_cache=None,
+         cache_lengths=None,
++        positions=None,
+     ) -> torch.Tensor:
+-        x = x + self.attn(x, local_mask, kv_cache, cache_lengths).to(x.dtype)
++        x = x + self.attn(x, local_mask, kv_cache, cache_lengths, positions).to(x.dtype)
+         x = x + self.mlp(x).to(x.dtype)
+         x = x + self.ple(x, ple).to(x.dtype)
+         return x
+@@ -384,6 +389,43 @@ class MiniPLE(nn.Module):
+             cache_lengths.add_(t)
+         return hidden
+ 
++    def compact_hidden(self, input_ids, phases):
++        """Training-only four-group decoder. Roll forward compact corrections in FP32."""
++        batch, length = input_ids.shape
++        if not self.training or len(self.blocks) != 18 or length % 4:
++            raise ValueError("Compact training requires 18 blocks and complete four-token cells")
++        emb = self._cast_embedding_activation(self.token_embedding(input_ids))
++        ple = self._build_ple(input_ids, emb)
++        full_mask = self.local_mask[:length, :length]
++        base = self.blocks[0](emb * math.sqrt(self.cfg.d_model), ple[:, :, 0], full_mask)
++        rows = torch.arange(batch, device=base.device)[:, None]
++        cells = torch.arange(0, length, 4, device=base.device)[None, :]
++        compact_mask = full_mask[::4, ::4]
++        corrections = []
++        for g in range(4):
++            phase = phases[g]
++            positions = cells + phase[:, None]
++            anchor = base[rows, positions].float()
++            for old_phase, current, previous in corrections:
++                anchor = anchor + torch.where((phase >= old_phase)[:, None, None], current, previous)
++            z = anchor.to(base.dtype)
++            first = 1 + 4 * g
++            lexical = ple[:, :, first:first+4][rows, positions]
++            for i in range(4):
++                z = self.blocks[first+i](z, lexical[:, :, i], compact_mask, positions=positions)
++            delta = z.float() - anchor
++            previous = F.pad(delta[:, :-1], (0, 0, 1, 0))
++            corrections.append((phase, delta, previous))
++
++        stream = base.reshape(batch, length//4, 4, -1).float()
++        lane = torch.arange(4, device=base.device)
++        for phase, current, previous in corrections:
++            use_current = lane[None, :] >= phase[:, None]
++            stream = stream + torch.where(use_current[:, None, :, None],
++                                           current.unsqueeze(2), previous.unsqueeze(2))
++        x = self.blocks[-1](stream.reshape_as(base).to(base.dtype), ple[:, :, -1], full_mask)
++        return self.final_norm(x).to(x.dtype)
++
+     def forward_cached(self, input_ids: torch.Tensor, kv_cache, cache_lengths) -> torch.Tensor:
+         """Append tokens to the inference cache and project only the final position.
+ 
+@@ -494,8 +536,9 @@ class MiniPLE(nn.Module):
+         sampled_candidates: Optional[torch.Tensor] = None,
+         sampled_targets: Optional[torch.Tensor] = None,
+     ):
+-        hidden = self._decoder(input_ids)
++        return self.output_from_hidden(self._decoder(input_ids), targets, return_logits, sampled_candidates, sampled_targets)
+ 
++    def output_from_hidden(self, hidden, targets=None, return_logits=False, sampled_candidates=None, sampled_targets=None):
+         loss = None
+         if targets is not None:
+             flat_h = hidden.reshape(-1, self.cfg.d_model)
+diff --git a/scripts/train.sh b/scripts/train.sh
+index cc8b8a0..0d32dd0 100644
+--- a/scripts/train.sh
++++ b/scripts/train.sh
+@@ -25,6 +25,7 @@ original=("$@")
+ while (( $# )); do
+   case "$1" in
+     --track-c) track=1 ;;
++    --middle-stride4) ;;
+     --resume|--branch-from|--stop-after-update|--resume=*|--branch-from=*|--stop-after-update=*)
+       key="${1%%=*}"
+       if [[ "$1" == *=* ]]; then value="${1#*=}"; else shift; value="${1:?missing option value}"; fi
+diff --git b/stride_four.py b/stride_four.py
+new file mode 100644
+index 0000000..4bc0695
+--- /dev/null
++++ b/stride_four.py
+@@ -0,0 +1,37 @@
++"""Frozen stride-four experiment schedule and step-250 spending decision."""
++from itertools import accumulate
++
++VERSION = "middle-stride4-v1"
++REFERENCE_SAVE = 41354.028180821
++REFERENCE_VALIDATION_250 = 828.533621773
++ALLOWANCE = 630.
++PHASES = ((2, 11249, 32), (11250, 12249, 8), (12250, 12499, 2))
++
++
++def compressed(update):
++    for first, last, period in PHASES:
++        if first <= update <= last:
++            pair = (update - first) // 2 + 1
++            return pair % period != 0
++    return False
++
++
++# Indexed by completed logical updates, independent of process restarts.
++COUNT = tuple(accumulate((int(compressed(u)) for u in range(1, 18311)), initial=0))
++
++
++def acceptance(rows, elapsed):
++    savings = []
++    for first, last, expected, control in ((101, 170, 60, 2.128404087309415),
++                                          (171, 250, 70, 2.125724347551087)):
++        windows = [r for r in rows if r['event'] == 'train' and
++                   first <= r['step'] - r['averaged_steps'] + 1 <= r['step'] <= last
++                   and r['compressed_updates'] == r['averaged_steps']]
++        count = sum(r['averaged_steps'] for r in windows)
++        if count != expected:
++            return dict(passed=False, reason="incomplete matched timing windows")
++        savings.append(control - sum(r['training_seconds'] for r in windows) / count)
++    estimate = elapsed + REFERENCE_SAVE - REFERENCE_VALIDATION_250 - (COUNT[-1]-COUNT[250])*min(savings)
++    return dict(passed=estimate + ALLOWANCE <= REFERENCE_SAVE / 1.5, elapsed=elapsed,
++                paired_savings=savings, projected_seconds=estimate, allowance=ALLOWANCE,
++                projected_with_allowance=estimate+ALLOWANCE, deadline=REFERENCE_SAVE/1.5)
+diff --git a/track_c.py b/track_c.py
+index dac9682..78bfbb3 100644
+--- a/track_c.py
++++ b/track_c.py
+@@ -5,8 +5,7 @@ import os
+ from pathlib import Path
+ import tempfile
+ 
+-# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
+-TARGET = 3.0082439556717873
++TARGET = 3.0081611946225166
+ GRID = 40_960_000
+ CAP = 2_999_910_400
+ EVAL_BATCH = 20
+@@ -166,6 +165,8 @@ class RunMeter:
+         core = {"model.py", "train.py", "muon.py", "sampled_softmax.py", "attention_sinks.py",
+                 "track_c.py", "data_progress.py", "validation_reference.py"}
+         self.sources = {name: h for name, h in self.environment.get("source_sha256", {}).items() if name in core}
++        if getattr(args, "middle_stride4", False):
++            self.sources["stride_four.py"] = self.environment["source_sha256"]["stride_four.py"]
+         self.parent = None
+         self.previous = None
+         self.first = None
+diff --git a/train.py b/train.py
+index 22f4392..5a6adaa 100644
+--- a/train.py
++++ b/train.py
+@@ -12,6 +12,7 @@ import random
+ import time
+ from typing import Any
+ 
++import stride_four as sf
+ import track_c as tc
+ 
+ import numpy as np
+@@ -225,10 +226,9 @@ def parse_args():
+     restore = p.add_mutually_exclusive_group()
+     restore.add_argument("--resume", type=Path, default=None)
+     restore.add_argument("--branch-from", type=Path)
++    p.add_argument("--middle-stride4", action="store_true", help="Run the versioned Track C compact-prefix experiment")
+     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
+-    p.add_argument("--stop-on-target", action="store_true",
+-                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
+     return p.parse_args()
+ 
+ 
+@@ -491,10 +491,10 @@ def main():
+             raise ValueError(f"--{name.replace('_', '-')} must be positive")
+     args.out_dir.mkdir(parents=True, exist_ok=True)
+ 
+-    if args.stop_on_target and not args.track_c:
+-        raise ValueError("--stop-on-target needs the instrumented --track-c run")
+     if args.branch_from and not args.track_c:
+         raise ValueError("Branch runs require --track-c")
++    if args.middle_stride4 and (not args.track_c or args.branch_from):
++        raise ValueError("Stride-four training requires a fresh Track C run or same-run recovery")
+     meter = tc.RunMeter(args) if args.track_c else None
+     if meter and (args.seq_len != tc.CONTEXT or args.eval_sequences != tc.EVAL_ROWS):
+         raise ValueError("Track C requires the frozen context and validation row count")
+@@ -796,6 +796,31 @@ def main():
+     if start_step > total_steps:
+         raise ValueError("Checkpoint is already beyond the final update")
+ 
++    if args.middle_stride4:
++        if (total_steps, stage1_steps, mix_start_steps, args.micro_batch, args.grad_accum,
++                args.seq_len, args.log_interval) != (18310, 12817, 9155, 20, 4, 2048, 10):
++            raise ValueError("Stride-four schedule requires the matched reference geometry")
++        schedule["middle_decoder"] = dict(version=sf.VERSION, phases=sf.PHASES, dense_from=12500)
++        compact_decoder = raw_model.compact_hidden
++        compact_output = raw_model.output_from_hidden
++        if args.compile:
++            compact_decoder = torch.compile(compact_decoder, mode=args.compile_mode, dynamic=False)
++            compact_output = torch.compile(compact_output, mode=args.compile_mode, dynamic=False)
++        row = torch.arange(args.micro_batch, device=device)
++        group = torch.arange(4, device=device)[:, None]
++        phase_tables = tuple((group + row + offset) % 4 for offset in range(4))
++        prior_seconds = 0.
++        if args.resume:
++            for folder in (args.out_dir / "segments").iterdir():
++                if folder.name != meter.segment:
++                    receipt = folder / "exit.json"
++                    if not receipt.is_file():
++                        raise ValueError("Missing prior elapsed time for the approved allocation")
++                    prior_seconds += json.loads(receipt.read_text())["seconds"]
++            if start_step >= 250 and not any(r.get("passed") for r in tc.events(args.out_dir)
++                                              if r["event"] == "stride4_gate"):
++                raise ValueError("Candidate did not pass its computational gate")
++
+     stop_step = total_steps if args.stop_after_update is None else args.stop_after_update
+     if meter and meter.replay_bound:
+         stop_step = min(stop_step, (tc.CAP - meter.replay_bound) // tokens_per_step)
+@@ -820,6 +845,8 @@ def main():
+                 total_steps, vocab_size, full_start_step=stage1_steps if args.full_softmax_at_decay else None
+             )
+         boundaries = {mix_start_steps, stage1_steps, warmup_steps, *(i for i, _ in transitions)}
++        if args.middle_stride4:
++            boundaries.update((11249, 12249, 12499))
+         schedule["vocabulary_transitions"] = transitions
+         total_parameters = sum(p.numel() for p in raw_model.parameters())
+         # Exact tied output reads every token-embedding row; each input uses one PLE row.
+@@ -888,13 +915,15 @@ def main():
+         )
+         actual_candidate_counts = []
+         update_tokens = 0
+-        for _ in range(args.grad_accum):
++        compact = args.middle_stride4 and sf.compressed(step + 1)
++        for micro in range(args.grad_accum):
+             if requested_p:
+                 x, y, cpu_targets = active_loader.next_batch(return_cpu_targets=True)
+                 candidates_np, target_pos_np, actual_p = sampled_builder.build(
+                     requested_p, cpu_targets
+                 )
+                 actual_candidate_counts.append(actual_p)
++                candidates = target_pos = None
+                 if candidates_np is not None:
+                     candidates = torch.from_numpy(candidates_np)
+                     target_pos = torch.from_numpy(target_pos_np)
+@@ -903,18 +932,21 @@ def main():
+                         target_pos = target_pos.pin_memory()
+                     candidates = candidates.to(device, non_blocking=(device.type == "cuda"))
+                     target_pos = target_pos.to(device, non_blocking=(device.type == "cuda"))
+-                    with autocast_context(device, dtype):
+-                        loss = model(
+-                            x, y, sampled_candidates=candidates, sampled_targets=target_pos
+-                        ) / args.grad_accum
+-                else:
+-                    with autocast_context(device, dtype):
+-                        loss = model(x, y) / args.grad_accum
+             else:
+                 x, y = active_loader.next_batch()
+                 actual_candidate_counts.append(vocab_size)
+-                with autocast_context(device, dtype):
+-                    loss = model(x, y) / args.grad_accum
++                candidates = target_pos = None
++            with autocast_context(device, dtype):
++                if compact:
++                    phases = phase_tables[(sf.COUNT[step] + micro) % 4]
++                    hidden = compact_decoder(x, phases)
++                    loss = compact_output(hidden, y, sampled_candidates=candidates, sampled_targets=target_pos)
++                    del hidden
++                elif candidates is None:
++                    loss = model(x, y)
++                else:
++                    loss = model(x, y, sampled_candidates=candidates, sampled_targets=target_pos)
++                loss = loss / args.grad_accum
+             if meter:
+                 update_tokens += x.numel()
+             loss_accum.add_(loss.detach().float())
+@@ -971,6 +1003,9 @@ def main():
+                           steady_window=(done-recent_steps >= warmup_steps and
+                                          (stage, tuple(sorted(widths))) in seen_regimes),
+                           **memory()) if meter else {}
++            if args.middle_stride4:
++                compact_count = sf.COUNT[done] - sf.COUNT[done-recent_steps]
++                window.update(compressed_updates=compact_count, dense_updates=recent_steps-compact_count)
+             emit("train", step=step + 1, tokens=processed,
+                         stage=stage, loss=avg_loss, averaged_steps=recent_steps,
+                         lr=lr, grad_norm=float(grad_norm), tokens_per_second=tok_s,
+@@ -1009,8 +1044,17 @@ def main():
+                     meter.first = dict(point, preceding=meter.previous)
+                 meter.previous = point
+ 
+-        if target_now and args.stop_on_target:
+-            stop_step = done  # Publish partial_<done>.pt with target.pt, then stop.
++        if args.middle_stride4 and done == 250:
++            history = tc.events(args.out_dir)
++            elapsed = next(r["seconds"] for r in reversed(history) if r["event"] == "validation"
++                           and r["step"] == done and r["segment"] == meter.segment) if evaluate_now else meter.now()
++            gate = sf.acceptance(tc.surviving(history), prior_seconds + elapsed)
++            emit("stride4_gate", step=done, **gate)
++            if not gate["passed"]:
++                stop_step = done
++        if args.middle_stride4 and flush and prior_seconds + meter.now() >= 35880:
++            emit("allocation_stop", step=done)
++            stop_step = done
+         roles = []
+         if target_now:
+             roles.append("target.pt")
+@@ -1043,8 +1087,7 @@ def main():
+             else:
+                 for role in roles:
+                     save(args.out_dir / role)
+-        if target_now and args.stop_on_target:
+-            emit("target_stop", step=done, tokens=processed, loss=val_loss)
++        if done == stop_step:
+             break
+         if meter and flush:
+             window_start = time.perf_counter()

@@ -1,6 +1,6 @@
 # Bumble-C · Reaching the MiniPLE target sooner on one RTX 3090
 
-[Project](README.md) · [Proposal](PROPOSAL.md) · [Course template](https://github.com/spindro/miniple-challenge/blob/main/templates/REPORT.md) · [Reference runs](resources/reference-runs/) · [All experiments](05-All-Experiments/)
+[Project](README.md) · [Proposal](PROPOSAL.md) · [Demonstrations](DEMONSTRATIONS.md) · [Course template](https://github.com/spindro/miniple-challenge/blob/main/templates/REPORT.md) · [All experiments](experiments/README.md)
 
 Team: [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://github.com/CiottoloMaggico), [@AlessioCavedal](https://github.com/AlessioCavedal). This report assembles the evidence stored in this repository. Every number links to a raw record.
 
@@ -26,25 +26,33 @@ All results come from one seed and the public development validation set.
 
 ## Method
 
-**Baseline.** MiniPLE has 146,496,016 parameters: 18 blocks, width 640, context 2,048 and a 32,768-token vocabulary. Six blocks use global attention without positional encoding, and twelve use a 256-token RoPE window. The model has per-layer embeddings, attention sinks, squared-ReLU MLPs and tied embeddings. It trains with Muon (0.0008) and AdamW (0.0006) under the course warmup-stable-decay schedule: 62 warmup updates, constant to update 12,817, then linear decay to update 18,310. Training uses sampled softmax (10,240 candidates, then 14,336 from update 10,437, then the full vocabulary from 12,817) and the course data mixture (pure L2 to update 9,155, then 75/12.5/12.5, then 50/25/25 during the cooldown). Details: [baseline](01-Baseline-MiniPLE/).
+**Baseline.** MiniPLE has 146,496,016 parameters: 18 blocks, width 640, context 2,048 and a 32,768-token vocabulary. Six blocks use global attention without positional encoding, and twelve use a 256-token RoPE window. The model has per-layer embeddings, attention sinks, squared-ReLU MLPs and tied embeddings. It trains with Muon (0.0008) and AdamW (0.0006) under the course warmup-stable-decay schedule: 62 warmup updates, constant to update 12,817, then linear decay to update 18,310. Training uses sampled softmax (10,240 candidates, then 14,336 from update 10,437, then the full vocabulary from 12,817) and the course data mixture (pure L2 to update 9,155, then 75/12.5/12.5, then 50/25/25 during the cooldown). Details: [`01-Baseline-MiniPLE/`](01-Baseline-MiniPLE/).
 
 **Modifications.**
 
 | Model | Training objective | Execution | Peak rates | Source |
 |:--|:--|:--|:--|:--|
-| Original MTP | Next three tokens under one shared distribution, initial weights 4:2:1. Third-token weight → 0 by update 1,500, second by 3,000. One softmax denominator, boundary masks, no extra parameters | BF16, NorMuon | NorMuon 8e-4, AdamW 6e-4 | [objective](03-Original-MTP/src/future_supervision.py) |
-| Accelerated MTP | Same as original MTP | FP16 matrix work with FP16 accumulation, Fast16's fused normalization and fused squared-ReLU epilogues adapted from Fast16's M1 kernel, squared-ReLU range scaling ×1/16, BF16 per-layer embeddings and vocabulary head, FP32 master weights, dynamic loss scale | NorMuon 1.6e-3, AdamW 1.2e-3 | [range MLP](02-Accelerated-MTP/src/range_mlp.py) |
-| Fast16 | Next token, unchanged | FP16 with FP16 accumulation, fused squared-ReLU and residual-norm Triton kernels, decoder compiled apart from the loss head, BF16 loss head and validation | Muon 1.6e-3, AdamW 1.2e-3 | [Fast16](04-Fast16/) |
+| Original MTP | Next three tokens under one shared distribution, initial weights 4:2:1. Third-token weight → 0 by update 1,500, second by 3,000. One softmax denominator, boundary masks, no extra parameters | BF16, NorMuon | NorMuon 8e-4, AdamW 6e-4 | [objective](02-Original-MTP/src/future_supervision.py) |
+| Accelerated MTP | Same as original MTP | FP16 matrix work with FP16 accumulation, Fast16's fused normalization and fused squared-ReLU epilogues adapted from Fast16's M1 kernel, squared-ReLU range scaling ×1/16, BF16 per-layer embeddings and vocabulary head, FP32 master weights, dynamic loss scale | NorMuon 1.6e-3, AdamW 1.2e-3 | [range MLP](03-Accelerated-MTP/src/range_mlp.py) |
+| Fast16 | Next token, unchanged | FP16 with FP16 accumulation, fused squared-ReLU and residual-norm Triton kernels, attention-sink gradients from FlashAttention row sum, decoder compiled apart from the loss head, BF16 loss head and validation | Muon 1.6e-3, AdamW 1.2e-3 | [Fast16](04-Fast16/src/) |
 
 **Why they might work.**
 - *MTP:* more supervision per position early in training, with one projection and no extra heads.
 - *FP16 execution:* RTX 3090 tensor cores run FP16 accumulation at twice the FP32-accumulation peak.
-- *Doubled rates:* faster early progress. Short pilots showed the lead survives a cooldown (Fast16 ledger rows 84 and 86).
+- *Doubled rates:* faster early progress. Short pilots showed the lead survives a cooldown ([Fast16 ledger](04-Fast16/results/LEDGER.md) rows 84 and 86).
 
 **Controlled variables.**
 - **Same in every reference run:** canonical training bytes and order, seed, batch geometry (20 × 4 × 2,048 = 163,840 tokens per update), schedule, candidate schedule, validation grid (every 40,960,000 tokens), evaluator, stopping rule, cold compiler caches and a 350 W limit.
-- **Same GPU:** the reference baseline and both MTP runs share one physical GPU. Fast16 ran on another RTX 3090.
-- **Patch:** each suite run applies a [small patch](05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/configs/matched-schedule.patch) to its published snapshot. It sets the course target, adds `--stop-on-target` and, for MTP, `--matched-schedule`, which replaces the earlier shortened MTP schedules with the reference one.
+- **Same GPU:** the reference baseline and both MTP runs share one physical GPU. Fast16 ran on another RTX 3090 (8 Inductor compile threads vs. 4 in the suite).
+- **Patch:** each suite run applies a [small patch](03-Accelerated-MTP/configs/matched-schedule.patch) to its published snapshot. It sets the course target, adds `--stop-on-target` and, for MTP, `--matched-schedule`, which replaces the earlier shortened MTP schedules with the reference one.
+
+**Reference suite procedure (`rtx3090_matched_all`).** Fast16 ran first on one rented RTX 3090. The other three arms (`01-Baseline-MiniPLE`, `02-Original-MTP`, `03-Accelerated-MTP`) then ran sequentially (~31 h total) on a second rented RTX 3090 with cold compiler caches and a shared corpus ([suite plan](resources/reference-runs/suite.json)):
+1. Ran the repository unit tests on GPU ([log](resources/reference-runs/gpu-unit-tests.txt)).
+2. Materialized each published snapshot, verified SHA-256 digests, and applied `configs/matched-schedule.patch` ([record](resources/reference-runs/materialized.json)).
+3. Prepared the 3B corpus once and verified stream, tokenizer, and validation digests against the canonical hashes ([verification](resources/reference-runs/data-verify.json)).
+4. Ran a 250-update pilot before each full run.
+5. Installed the pinned evaluation harness without modifying PyTorch ([record](resources/reference-runs/harness.json)) and scored each submission checkpoint (`target.pt` or endpoint) on frozen CE (BF16, batch 20) and all four zero-shot tasks (batch 8, full sets).
+6. Verified all acceptance gates: frozen CE within `1e-3` of trainer CE, complete benchmarks, zero truncated requests, clean completion ([summary](resources/reference-runs/matched_summary.json)).
 
 **Parameter inventory.** For every model: 146,496,016 parameters in total, trainable, active per token and deployed. Auxiliary parameters: 0. Tied embeddings are counted once. The size band is ±10%.
 
@@ -58,9 +66,9 @@ All results come from one seed and the public development validation set.
 
 **Borrowed techniques and code.**
 - **Starting code:** the course [MiniPLE challenge](https://github.com/spindro/miniple-challenge) code.
-- **Sampled softmax:** shared negatives credit [modded-nanogpt PR 360](https://github.com/KellerJordan/modded-nanogpt/pull/360).
+- **Sampled softmax & shared-head MTP:** shared negatives credit [modded-nanoGPT PR #360](https://github.com/KellerJordan/modded-nanogpt/pull/360); temporary shared-head multi-token prediction builds on [modded-nanoGPT PR #178](https://github.com/KellerJordan/modded-nanogpt/pull/178).
 - **Kernels:** FlashAttention 2.8.3.post1 and Liger 0.8.4.
-- **Ours:** the MTP objective, FP16 range scaling and Fast16 kernels are our own implementations. Accelerated MTP reuses Fast16's FP16 accumulation and fused normalization and adapts its fused MLP kernel.
+- **Ours:** the sparse boundary-masked MTP objective, FP16 range scaling and Fast16 kernels are our own implementations. Accelerated MTP reuses Fast16's FP16 accumulation and fused normalization and adapts its fused MLP kernel.
 - **Related methods:** standard multi-token prediction ([Gloeckle et al., 2024](https://arxiv.org/abs/2404.19737)) adds one output head per future token; our variant shares the single tied head. NorMuon ([Li et al., 2025](https://arxiv.org/abs/2510.05491)) normalizes Muon updates per row.
 
 ## Reproduction
@@ -76,9 +84,10 @@ The GPU UUIDs are removed from the published records.
 **Data and correctness checks**, from the repository root:
 
 ```bash
-python resources/verify.py                          # records, hashes and links (standard library only)
-python -m unittest discover -s tests -v             # MiniPLE, both MTP objectives, FP16 handling, schedules
-(cd 04-Fast16/src && python -m unittest discover -s tests)   # Fast16 kernels and heads (CPU)
+python resources/verify.py                                 # records, hashes and links (standard library only)
+python -m unittest discover -s tests -v                    # MiniPLE, both MTP objectives, FP16 handling, schedules
+python resources/prepare_layout.py 04-Fast16               # stage frozen validation & upstream baseline files
+(cd 04-Fast16/src && python -m unittest discover -s tests) # Fast16 kernels and heads (CPU)
 ```
 
 **Data, environment, training, evaluation and inference.** The [reproduction guide](resources/README.md#reproduce-the-reference-runs) gives the exact commands for all four reference runs. On 17 December 2026 we checked on CPU that the course's prepared corpus works with every run's own code. The checks were the download and checksums, `prepare_layout.py`, `train.py --validate-data-only` for all four runs, and the launcher's corpus `freeze` and `verify` for the three suite runs. The GPU steps are the recorded commands of the runs.
@@ -88,7 +97,7 @@ REPO="$PWD"; DATA="$REPO/data/ultrafineweb_3b"
 git clone https://github.com/spindro/miniple-challenge.git ../miniple-challenge
 python3 ../miniple-challenge/scripts/download_data.py --data-dir "$DATA"
 (cd "$DATA" && sha256sum --check "$REPO/resources/data.sha256")
-model=05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m
+model=03-Accelerated-MTP
 python3 resources/prepare_layout.py "$model"
 cd "$model/src" && bash scripts/install.sh && source .venv/bin/activate
 CUDA_VISIBLE_DEVICES="" python -u train.py --data-dir "$DATA" --validate-data-only
@@ -105,7 +114,7 @@ python scripts/track_c_launch.py launch "$DATA" --out "$OUT" -- \
   --range-scaled-mlp --accelerator fp16 --matched-schedule --stop-on-target
 ```
 
-**The other runs.** The original MTP and baseline reference runs differ only in folder and arguments: `--lr 6e-4 --muon-lr 8e-4`, without `--range-scaled-mlp --accelerator fp16`, and the baseline also without `--normuon --future-supervision candidate --matched-schedule`. Fast16 runs from `04-Fast16/src` through `scripts/train.sh` with its recorded launcher variables. The full recorded commands are in each run's `results/result.json`. In the suite they ran with `/root/bumble/...` absolute paths.
+**The other runs.** `02-Original-MTP` and `01-Baseline-MiniPLE` differ only in folder and arguments: `--lr 6e-4 --muon-lr 8e-4`, without `--range-scaled-mlp --accelerator fp16`, and the baseline also without `--normuon --future-supervision candidate --matched-schedule`. Fast16 runs from `04-Fast16/src` through `scripts/train.sh` with its recorded launcher variables (documented in [resources/README.md](resources/README.md#fast16-launcher-variables)). The full recorded commands are in each run's `results/result.json`. In the suite they ran with `/root/bumble/...` absolute paths.
 
 **Training-stream digests:**
 - `stage1_l2.bin` `9f00d14a…`
@@ -117,16 +126,16 @@ python scripts/track_c_launch.py launch "$DATA" --out "$OUT" -- \
 
 Full values: [track_c_manifest.json](resources/track_c_manifest.json).
 
-**Evaluation and inference.** Each model's demonstration gives the exact commands for download and SHA-256 verification, frozen CE, zero-shot scoring and fixed-prompt generation: [baseline](01-Baseline-MiniPLE/DEMONSTRATION.md), [accelerated MTP](02-Accelerated-MTP/DEMONSTRATION.md), [original MTP](03-Original-MTP/DEMONSTRATION.md), [Fast16](04-Fast16/DEMONSTRATION.md). Checkpoints are in [release `models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0).
+**Evaluation and inference.** [DEMONSTRATIONS.md](DEMONSTRATIONS.md) gives the exact commands for HTTPS download and SHA-256 verification, frozen CE, zero-shot scoring and fixed-prompt generation for all four checkpoints hosted in [release `models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0).
 
 ## Results
 
 | Configuration | Total / trainable params | Consumed tokens | Fixed CE | Target reached? | Time to target | GPU-hours | Peak VRAM (alloc / reserved) |
 |---|---:|---:|---:|---|---:|---:|---:|
-| Control · [reference baseline](05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) | 146,496,016 / 146,496,016 | 2,999,910,400 | 3.009984 | **No** (best = endpoint) | not reached (endpoint 10:41:04) | 10.68 | 19.24 / 20.15 GiB |
-| Candidate · [reference original MTP](05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/) | 146,496,016 / 146,496,016 | 2,949,120,000 | 3.003684 | Yes, update 18,000 | 10:33:21 | 10.56 | 19.25 / 20.41 GiB |
-| Candidate · [reference accelerated MTP](05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/) | 146,496,016 / 146,496,016 | 2,867,200,000 | **3.002041** | Yes, update 17,500 | 7:39:53 | 7.66 | 19.71 / 19.75 GiB |
-| Candidate · [Fast16](04-Fast16/) (other GPU) | 146,496,016 / 146,496,016 | 2,908,160,000 | 3.002137 | Yes, update 17,750 | **7:17:06** (unmatched) | 7.28 | 19.73 / 20.29 GiB |
+| Control · [`01-Baseline-MiniPLE`](01-Baseline-MiniPLE/) | 146,496,016 / 146,496,016 | 2,999,910,400 | 3.009984 | **No** (best = endpoint) | not reached (endpoint 10:41:04) | 10.68 | 19.24 / 20.15 GiB |
+| Candidate · [`02-Original-MTP`](02-Original-MTP/) | 146,496,016 / 146,496,016 | 2,949,120,000 | 3.003684 | Yes, update 18,000 | 10:33:21 | 10.56 | 19.25 / 20.41 GiB |
+| Candidate · [`03-Accelerated-MTP`](03-Accelerated-MTP/) | 146,496,016 / 146,496,016 | 2,867,200,000 | **3.002041** | Yes, update 17,500 | 7:39:53 | 7.66 | 19.71 / 19.75 GiB |
+| Candidate · [`04-Fast16`](04-Fast16/) (other GPU) | 146,496,016 / 146,496,016 | 2,908,160,000 | 3.002137 | Yes, update 17,750 | **7:17:06** (unmatched) | 7.28 | 19.73 / 20.29 GiB |
 | Ablation · objective with NorMuon | original MTP − baseline at the same updates (the baseline uses Muon): +0.337899 at 750, −0.004169 at 3,000, −0.010905 at 18,000 | | | | | | |
 | Ablation · execution and rates (with MTP) | accelerated − original MTP at the same updates: −0.025918 at 3,000, +0.014233 at 10,250, −0.013679 at 17,500; throughput ×1.33 | | | | | | |
 | Ablation · FP16 and rates separately, short horizon (Fast16 pilots, exploratory) | FP16 alone: ×1.28 per update, with validation CE differences within ±0.0065 over 1,500 updates, judged by the ledger to be within BF16 noise (row 81). Doubled rates alone: −0.0495 CE at 4,000 updates with cooldown (row 86) | | | | | | |
@@ -137,10 +146,10 @@ Full values: [track_c_manifest.json](resources/track_c_manifest.json).
 
 | Run | Preceding evaluation | Qualifying evaluation | Primary timer | Secondary timer (training start) |
 |:--|:--|:--|--:|--:|
-| Reference baseline | — | not reached; last 3.009984 at update 18,310 | 38,464.35 s to endpoint save | 38,457.73 s |
-| Reference original MTP | 3.009226 at 17,750 | 3.003684 at 18,000 | 38,000.95 s | 37,994.63 s |
-| Reference accelerated MTP | 3.010061 at 17,250 | 3.002041 at 17,500 | 27,593.50 s | 27,588.34 s |
-| Fast16 | 3.008384 at 17,500 | 3.002137 at 17,750 | 26,225.57 s | 26,220.93 s |
+| Reference baseline (`01`) | — | not reached; last 3.009984 at update 18,310 | 38,464.35 s to endpoint save | 38,457.73 s |
+| Reference original MTP (`02`) | 3.009226 at 17,750 | 3.003684 at 18,000 | 38,000.95 s | 37,994.63 s |
+| Reference accelerated MTP (`03`) | 3.010061 at 17,250 | 3.002041 at 17,500 | 27,593.50 s | 27,588.34 s |
+| Fast16 (`04`) | 3.008384 at 17,500 | 3.002137 at 17,750 | 26,225.57 s | 26,220.93 s |
 
 **Throughput** (median of steady 10-update windows, tokens per second):
 
@@ -181,15 +190,15 @@ The table above uses each task's course metric: `acc_norm` for HellaSwag and ARC
 | Fast16 | 29.89 / 33.64 | 63.98 / 63.38 | 53.87 / 47.77 | 22.70 / 25.34 |
 
 **Plots and full outputs.** Each reference run has:
-- validation CE against consumed tokens;
-- validation CE against elapsed time;
-- training objectives split by type and candidate count.
+- validation CE against consumed tokens (`ce-vs-tokens.png`);
+- validation CE against elapsed time (`ce-vs-time.png`);
+- training objectives split by type and candidate count (`training-loss.png`).
 
-Each plot marks the target and the schedule and data boundaries. The plots are in `results/plots/` of the [baseline](05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/results/plots/), [original MTP](05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/results/plots/), [accelerated MTP](05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/results/plots/) and [Fast16](04-Fast16/results/plots/), with the [overview figure](resources/reference-runs.png). Full benchmark outputs are in each run's `results/benchmarks.json`.
+Each plot marks the target and the schedule and data boundaries. The plots are in `results/plots/` of [`01-Baseline-MiniPLE`](01-Baseline-MiniPLE/results/plots/), [`02-Original-MTP`](02-Original-MTP/results/plots/), [`03-Accelerated-MTP`](03-Accelerated-MTP/results/plots/) and [`04-Fast16`](04-Fast16/results/plots/) (plus five extra Fast16 development diagnostic plots in [`04-Fast16/results/plots/diagnostics/`](04-Fast16/results/plots/diagnostics/)), with the [overview figure](resources/reference-runs.png) and [paired short-horizon MTP plot](resources/paired-ce.png). Full benchmark outputs are in each run's `results/benchmarks.json`.
 
 **Historical reference numbers, kept separate.**
 - *Supplied assignment control* (instructor run, not ours): 3.0082439556717873 at its endpoint in 38,103.96 s at 390 W. It defines the target. Its timing is not matched to ours, and it saved no first-crossing checkpoint.
-- *Our exploratory runs* (300–310 W, earlier target, time-budget schedules; [list](05-All-Experiments/)): the reproduced baseline (3.009509 in 11:29:14) and the 6-hour accelerated MTP schedule (3.016630 in 5:44:26). These are not Track C results.
+- *Our exploratory runs* (300–310 W, earlier target, time-budget schedules; [list](experiments/README.md)): the reproduced baseline (3.009509 in 11:29:14) and the 6-hour accelerated MTP schedule (3.016630 in 5:44:26). These are not Track C results.
 
 ## Interpretation
 
@@ -203,7 +212,7 @@ Each plot marks the target and the schedule and data boundaries. The plots are i
 - *Batch size:* unchanged.
 - *Precision:* the frozen evaluator uses BF16 for every run and reproduces each trainer value exactly.
 - *Measurement:* identical validation grid and timer boundaries.
-- *Tuning budget:* unequal. The fast recipes' rates were chosen from pilots (Fast16 ledger rows 84 and 86, accelerated MTP ledger rows A36–A42). The baseline uses the course rates.
+- *Tuning budget:* unequal. The fast recipes' rates were chosen from pilots ([Fast16 ledger](04-Fast16/results/LEDGER.md) rows 84 and 86, [accelerated MTP ledger](03-Accelerated-MTP/results/LEDGER.md) rows A36–A42). The baseline uses the course rates.
 - *Hardware:* Fast16's GPU, driver and compile-thread count differ from the suite's, which affects only its timing comparison.
 
 **Effect size against variability.**
@@ -212,19 +221,19 @@ Each plot marks the target and the schedule and data boundaries. The plots are i
 - *Gaps at equal updates are larger:* 0.010905 for original MTP at update 18,000, 0.018226 for Fast16 and 0.024569 for accelerated MTP at update 17,500. All exceed the observed spread, but one seed cannot give a confidence interval.
 - *Zero-shot:* differences between reference runs are within about one standard error.
 
-**Representative failures.** Each [demonstration](02-Accelerated-MTP/DEMONSTRATION.md) discusses one failure case.
-- *Fast16:* the first FP16 run diverged without a single loss-scale overflow. The fused loss head stored softmax gradients in FP16 before scaling, so every probability below about 1.2e-3 rounded to zero (Fast16 ledger rows 77–79).
-- *Accelerated MTP:* the first FP16 attempt failed at updates 3,501, 3,761 and 4,980 (overflow, a narrowed backward operand, a nonfinite loss) before BF16 boundaries were added (accelerated MTP ledger rows A06–A10).
+**Representative failures.** [DEMONSTRATIONS.md](DEMONSTRATIONS.md) details each model's failure case.
+- *Fast16:* the first FP16 run diverged without a single loss-scale overflow. The fused loss head stored softmax gradients in FP16 before scaling, so every probability below about 1.2e-3 rounded to zero ([Fast16 ledger](04-Fast16/results/LEDGER.md) rows 77–79).
+- *Accelerated MTP:* the first FP16 attempt failed at updates 3,501, 3,761 and 4,980 (overflow, a narrowed backward operand, a nonfinite loss) before BF16 boundaries were added ([accelerated MTP ledger](03-Accelerated-MTP/results/LEDGER.md) rows A06–A10).
 - *Generation:* greedy samples from all four models make factual errors and fall into repetition loops. Three models name Pisa as Italy's capital, and the baseline calls it the capital of the United States.
-- *Negative architecture results:* narrower middle blocks, stride-four training, multirate copying and conditional values were all slower or worse ([experiments](05-All-Experiments/)).
+- *Negative architecture results:* narrower middle blocks, stride-four training, multirate copying and conditional values were all slower or worse ([experiments/README.md](experiments/README.md)).
 
 ## Cost and limitations
 
 **GPU time.**
-- *Reference suite:* 30.79 GPU-hours on one RTX 3090. Training took 28.92 hours, data preparation 1.01, pilots 0.62 and evaluation 0.24 ([ledger](resources/reference-runs/LEDGER.md)).
-- *Fast16 3B run:* 7.28 hours to target.
-- *MTP development before the suite:* 95.14 GPU-host hours accounted ([accelerated MTP ledger](02-Accelerated-MTP/LEDGER.md)), including 2.77 hours of failed FP16 attempts.
-- *Fast16 development:* several rows record GPU-hours as unmeasured ([Fast16 ledger](04-Fast16/LEDGER.md)).
+- *Reference suite:* 30.79 GPU-hours on one RTX 3090. Training took 28.92 hours, data preparation 1.01, pilots 0.62 and evaluation 0.24 ([suite ledger](01-Baseline-MiniPLE/results/LEDGER.md)).
+- *Fast16 3B run:* 7.28 hours to target (initial compile 113 s, zero recompilation stalls, zero loss-scale overflow skips).
+- *MTP development before the suite:* 95.14 GPU-host hours accounted ([accelerated MTP ledger](03-Accelerated-MTP/results/LEDGER.md)), including 2.77 hours of failed FP16 attempts.
+- *Fast16 development:* several rows record GPU-hours as unmeasured ([Fast16 ledger](04-Fast16/results/LEDGER.md)).
 - **The total compute of the project is therefore not available.**
 
 **Other costs.**
@@ -247,20 +256,19 @@ Each plot marks the target and the schedule and data boundaries. The plots are i
 
 | Artifact | Location |
 |:--|:--|
-| Proposal and this report | [PROPOSAL.md](PROPOSAL.md), [REPORT.md](REPORT.md) |
-| Reference-run folders: source, patch, configurations, raw `metrics.jsonl`, validation, training events, frozen evaluation, benchmarks, `result.json`, target record, plots | [15](05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/), [16](05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/), [17](05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/), [04-Fast16](04-Fast16/) |
-| Suite records: plan, report, summary, data verification, harness, materialization, GPU test log, ledger | [resources/reference-runs/](resources/reference-runs/) |
-| Ledgers | [Fast16](04-Fast16/LEDGER.md) and [changelog](04-Fast16/CHANGELOG.md), [original MTP](03-Original-MTP/LEDGER.md), [accelerated MTP](02-Accelerated-MTP/LEDGER.md), [reference suite](resources/reference-runs/LEDGER.md) |
-| Demonstrations | [baseline](01-Baseline-MiniPLE/DEMONSTRATION.md), [accelerated MTP](02-Accelerated-MTP/DEMONSTRATION.md), [original MTP](03-Original-MTP/DEMONSTRATION.md), [Fast16](04-Fast16/DEMONSTRATION.md) |
-| Exploratory runs and comparison table | [05-All-Experiments/](05-All-Experiments/), [results.csv](05-All-Experiments/results.csv) |
-| Checks | [resources/verify.py](resources/verify.py), [tests/](tests/), [Fast16 tests](04-Fast16/src/tests/) |
-| Checkpoints, release [`models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) | `fast16-17750.pt` `c0752f89…f523`, `reference-accelerated-mtp-17500.pt` `9bd22b0d…4b80`, `reference-original-mtp-18000.pt` `5d5501c7…16ca`, `reference-baseline-miniple-18310.pt` `f59d25b1…b90d`; full digests in each `checkpoints/manifest.json` |
+| Proposal, report, demonstrations | [PROPOSAL.md](PROPOSAL.md), [REPORT.md](REPORT.md), [DEMONSTRATIONS.md](DEMONSTRATIONS.md) |
+| Reference-run folders: `src/`, `configs/`, `checkpoints/`, `results/` (`metrics.jsonl`, `validation.csv`, `training.jsonl`, `evaluation.json`, `benchmarks.json`, `result.json`, `target.json`, `plots/`, `LEDGER.md`) | [`01-Baseline-MiniPLE/`](01-Baseline-MiniPLE/), [`02-Original-MTP/`](02-Original-MTP/), [`03-Accelerated-MTP/`](03-Accelerated-MTP/), [`04-Fast16/`](04-Fast16/) |
+| Raw suite records: plan, summary, data verification, harness, materialization, GPU test log | [`resources/reference-runs/`](resources/reference-runs/) |
+| Ledgers & changelog | [Suite](01-Baseline-MiniPLE/results/LEDGER.md), [Original MTP](02-Original-MTP/results/LEDGER.md), [Accelerated MTP](03-Accelerated-MTP/results/LEDGER.md), [Fast16](04-Fast16/results/LEDGER.md) & [changelog](04-Fast16/results/CHANGELOG.md) |
+| Exploratory runs and 17-run comparison table | [`experiments/README.md`](experiments/README.md), [`experiments/results.csv`](experiments/results.csv) |
+| Checks & reproduction | [`resources/verify.py`](resources/verify.py), [`tests/`](tests/), [`04-Fast16/src/tests/`](04-Fast16/src/tests/), [`resources/README.md`](resources/README.md) |
+| Checkpoints, release [`models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) | `reference-baseline-miniple-18310.pt` `f59d25b1…b90d`, `reference-original-mtp-18000.pt` `5d5501c7…16ca`, `reference-accelerated-mtp-17500.pt` `9bd22b0d…4b80`, `reference-fast16-17750.pt` `c0752f89…f523`; full digests in each `checkpoints/manifest.json` |
 
 **Supplied assignment control.** We cite it only for the target and as historical context, not as our control. It is the course's 3B run: source commit `ab78ea34`, checkpoint `miniple-3b.pt` (SHA-256 `c548e59d…905a`) in release v1.1.0. Our training streams match its canonical `baselines/3b/data.sha256`. It was supplied, not run by us. Its timing is not matched to ours, so every time comparison in this report uses our own reference baseline.
 
 **References.**
 - [MiniPLE challenge](https://github.com/spindro/miniple-challenge), v1.0.2 and v1.1.0, with the data release `data-3b-v1`.
-- [modded-nanogpt PR 360](https://github.com/KellerJordan/modded-nanogpt/pull/360) (shared-negative sampled softmax).
+- [modded-nanoGPT PR #178](https://github.com/KellerJordan/modded-nanogpt/pull/178) (shared-head temporary multi-token prediction) and [PR #360](https://github.com/KellerJordan/modded-nanogpt/pull/360) (shared-negative sampled softmax).
 - [lm-evaluation-harness `d6de8164`](https://github.com/EleutherAI/lm-evaluation-harness/tree/d6de81643928d653435c431bae19945d41d32520).
 - [Ultra-FineWeb](https://huggingface.co/datasets/openbmb/Ultra-FineWeb) `02c85641` and [Ultra-FineWeb-L3](https://huggingface.co/datasets/openbmb/Ultra-FineWeb-L3) `bc3b1ba9`.
 - The [nanochat tokenizer](https://huggingface.co/crellis/d18-9tpp-hf-sft).

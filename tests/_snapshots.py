@@ -8,8 +8,8 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "01-Baseline-MiniPLE"
-ACCELERATED = "02-Accelerated-MTP"
-ORIGINAL = "03-Original-MTP"
+ORIGINAL = "02-Original-MTP"
+ACCELERATED = "03-Accelerated-MTP"
 
 
 @contextmanager

@@ -1,0 +1,1329 @@
+diff --git b/future_run.py b/future_run.py
+new file mode 100644
+index 0000000..a3cc00b
+--- /dev/null
++++ b/future_run.py
+@@ -0,0 +1,116 @@
++"""Accounting and the predeclared six-thousand-update decision for the dense study."""
++import json
++import math
++
++import future_supervision as fs
++import track_c as tc
++from validation_reference import sha256_file
++
++
++def prior_exposures(out, anchor, completed, current, micro_size):
++    """Charge all discarded microbatches; an interrupted update remains explicitly uncertain."""
++    segments = [json.loads(s)["segment"] for s in (out/"attempts.jsonl").read_text().splitlines()]
++    names = segments[segments.index(anchor):segments.index(current)]
++    count, exact = 0, True
++    for name in names:
++        journal = out/"segments"/name/"training-exposures.tsv"
++        if not journal.exists():
++            if any(r["segment"] == name and r["event"] == "training_start" for r in tc.events(out)):
++                raise ValueError("Missing exposure journal for a training segment")
++            continue
++        pending = []
++        with journal.open() as stream:
++            for line in stream:
++                if not line.endswith("\n"):
++                    # The partial line may have been another issued microbatch.
++                    count += micro_size
++                    exact = False
++                    break
++                kind, u, *fields = line.split()
++                step = int(u)
++                if name == anchor and step <= completed:
++                    continue
++                if kind == "issue":
++                    tokens, second, third = map(int, fields)
++                    if tokens != micro_size or not 0 <= third <= second <= tokens:
++                        raise ValueError("Invalid training exposure journal entry")
++                    count += tokens
++                    pending.append(step)
++                elif kind == "done":
++                    if pending != [step] * 4:
++                        raise ValueError("Incomplete logical update in exposure journal")
++                    pending.clear()
++                else:
++                    raise ValueError("Unknown exposure journal entry")
++        exact &= not pending
++    return count, exact
++
++
++class FutureRun:
++    def __init__(self, args, meter, data, meta):
++        self.candidate = args.future_supervision == "candidate"
++        self.horizon = args.dense_endpoint
++        self.cooldown = self.horizon - 2750
++        self.meter = meter
++        self.data = data
++        out = meter.out
++        receipt = json.loads((out/"preflight.json").read_text())
++        ref_path = out/"gate-reference.json"
++        self.reference_sha = sha256_file(ref_path)
++        self.reference = json.loads(ref_path.read_text())
++        if (receipt["horizon"] != self.horizon or receipt["gate_reference_sha256"] != self.reference_sha
++                or self.reference["parent_sha256"] != tc.SHORT_PARENT_SHA
++                or self.reference["panel_sha256"] != fs.PANEL_SHA
++                or self.reference["split"] != fs.GATE_SPLIT or meta["bos_token_id"] != fs.BOS
++                or self.reference["corpus_manifest_sha256"] != sha256_file(data/tc.MANIFEST)
++                or self.reference["grid_ce"] != {str(k):v for k,v in fs.REFERENCE_GRID.items()}
++                or not math.isfinite(self.reference["panel_ce"])):
++            raise ValueError("Horizon, corpus or reference differs from the preflight lock")
++        self.rates = receipt["steady_seconds"]
++        self.journal = (out/"segments"/meter.segment/"training-exposures.tsv").open("x", buffering=1)
++        self.update = 0
++        self.second = self.third = 0
++        self.gate_stop = False
++        self.prior5750 = None
++
++    def begin(self, n, counts):
++        a,b = counts
++        self.journal.write(f"issue\t{self.update}\t{n}\t{a}\t{b}\n")
++        self.second += a
++        self.third += b
++
++    def complete(self):
++        self.journal.write(f"done\t{self.update}\n")
++
++    def state(self):
++        return dict(second=self.second, third=self.third, frozen5750=self.prior5750,
++                    gate_reference_sha256=self.reference_sha, gate_stop=self.gate_stop)
++
++    def restore(self, state):
++        if state["gate_reference_sha256"] != self.reference_sha:
++            raise ValueError("Changed evidence gate on resume")
++        if state["gate_stop"]:
++            raise ValueError("This checkpoint stopped at the autonomous learning decision")
++        self.second, self.third = state["second"], state["third"]
++        self.prior5750 = state["frozen5750"]
++
++    def gate(self, done, val_loss, model, device, dtype):
++        if not self.candidate:
++            return False
++        if done == 5750:
++            self.prior5750 = val_loss
++        if done != 6000:
++            return False
++        if self.prior5750 is None:
++            raise ValueError("Missing scheduled update-5750 comparator")
++        import time
++        start = time.perf_counter()
++        ce = fs.panel_ce(model, self.data, self.reference["offsets"], device, dtype)
++        ref = self.reference["panel_ce"]
++        stop = fs.learning_futile(self.prior5750,val_loss,ce,ref)
++        self.gate_stop = stop
++        self.meter.emit("learning_decision",step=done, frozen5750=self.prior5750, frozen6000=val_loss,
++                        reference_frozen=fs.REFERENCE_GRID,panel_ce=ce,reference_panel_ce=ref,
++                        comparison_seconds=time.perf_counter()-start, panel_rows=256,stop=stop,
++                        reference_sha256=self.reference_sha)
++        return stop
+diff --git b/future_supervision.py b/future_supervision.py
+new file mode 100644
+index 0000000..113392f
+--- /dev/null
++++ b/future_supervision.py
+@@ -0,0 +1,154 @@
++"""Early, single-head multi-token supervision for the unchanged dense MiniPLE."""
++import json
++import math
++
++import numpy as np
++import torch
++import torch.nn.functional as F
++
++from model import MiniPLE
++from validation_reference import sha256_file
++from track_c import FUTURE_LIMIT_SECONDS as LIMIT_SECONDS
++
++BOS = 32759
++REFERENCE_END_CE = 3.101557359099388
++REFERENCE_GRID = {5750: 3.340187929570675, 6000: 3.3301670402288437}
++PANEL_SHA = "639f4b60cb3c390bab46eb276a87a166e4c5fa6d50558ca1825c18aaaa698d79"
++GATE_SPLIT = "confirm_geometry"
++
++
++def future_weights(update):
++    """One-based update; endpoints of both linear ramps are inclusive."""
++    if update < 1:
++        raise ValueError("update must be positive")
++    if update <= 1500:
++        return 0.5, 0.25 * (1500 - update) / 1499
++    return 0.5 * max(0, 3000 - update) / 1499, 0.0
++
++
++def coefficients(targets, second, third):
++    """targets are ordinary global shifted labels with their original [B,T] rows."""
++    b, t = targets.shape
++    valid = targets != BOS
++    # y[-1] is the first raw token beyond the input row. Its ordinary NTP
++    # label stays intact; earlier positions never borrow it as an auxiliary.
++    valid[:, -1] = False
++    pair = valid[:, :-1] & valid[:, 1:]
++    triple = pair[:, :-1] & valid[:, 2:]
++    weights = np.zeros((2, b, t), dtype=np.float32)
++    weights[0, :, :-1] = second * pair
++    weights[1, :, :-2] = third * triple
++    weights /= 1.0 + weights.sum(axis=0)
++    return weights, (int(pair.sum()) if second else 0, int(triple.sum()) if third else 0)
++
++
++def to_device(array, device):
++    value = torch.from_numpy(array)
++    if device.type == "cuda":
++        return value.pin_memory().to(device, non_blocking=True)
++    return value.to(device)
++
++
++def sparse_correction(hidden, weight, target_ids, alpha):
++    """One lookup per label. Move horizon coefficients onto the label's own row.
++
++    Each term is alpha[k,t] * h[t]·(W[y[t]] - W[y[t+k]]).
++    input and weight derivatives include all shifts and repeated occurrences.
++    """
++    dtype = torch.float64 if hidden.dtype == torch.float64 else torch.float32
++    h = hidden.to(dtype)
++    words = F.embedding(target_ids.reshape(hidden.shape[:2]), weight.to(dtype))
++    a2, a3 = alpha.to(dtype).unsqueeze(-1).unbind(0)
++    from_two = F.pad((h * a2)[:, :-1], (0, 0, 1, 0))
++    # pad then slice also supports a single-position row
++    from_three = F.pad(h * a3, (0, 0, 2, 0))[:, :h.size(1)]
++    credit = h * (a2 + a3) - from_two - from_three
++    return (credit * words).sum() / target_ids.numel()
++
++
++class FutureSupervisionModel(MiniPLE):
++    """Identical parameters, checkpoint keys and inference. Extra argument is training only."""
++
++    def forward(self, input_ids, targets=None, return_logits=False, sampled_candidates=None,
++                sampled_targets=None, future_coefficients=None):
++        if future_coefficients is None:
++            return super().forward(input_ids, targets, return_logits, sampled_candidates, sampled_targets)
++        if targets is None or not self.training:
++            raise ValueError("Future labels are only used during supervised training")
++        hidden = self._decoder(input_ids)
++        weights = self.token_embedding.weight
++        labels = targets
++        if sampled_candidates is not None:
++            if sampled_targets is None:
++                raise ValueError("Missing sampled label positions")
++            weights = weights.index_select(0, sampled_candidates)
++            if hidden.dtype in (torch.bfloat16, torch.float16):
++                weights = weights.to(hidden.dtype)
++            labels = sampled_targets
++        hard = self._linear_ce(hidden.reshape(-1, hidden.size(-1)), labels.reshape(-1), weight=weights)
++        # Match the head's autocast weights before accumulating the sparse dots in FP32.
++        correction = sparse_correction(hidden, weights.to(hidden.dtype), labels, future_coefficients)
++        loss = hard + correction
++        if return_logits:
++            return {"loss": loss, "logits": F.linear(hidden, self.token_embedding.weight)}
++        return loss, hard.detach()
++
++
++def sampled_batch(model, loader, builder, requested, device, dtype, weights, record=None):
++    """One ordinary loader advance and one unchanged candidate sweep for every microbatch."""
++    x, y, cpu_y = loader.next_batch(return_cpu_targets=True)
++    ids, positions, width = builder.build(requested, cpu_y)
++    kwargs = {}
++    if ids is not None:
++        kwargs.update(sampled_candidates=to_device(ids, device),
++                      sampled_targets=to_device(positions, device))
++    counts = (0, 0)
++    if any(weights):
++        array, counts = coefficients(cpu_y.reshape(y.shape), *weights)
++        kwargs["future_coefficients"] = to_device(array, device)
++    if record is not None:
++        record(x.numel(), counts)
++    from train import autocast_context
++    with autocast_context(device, dtype):
++        result = model(x, y, **kwargs)
++    loss, hard = result if any(weights) else (result, result.detach())
++    return loss, width, counts, x.numel(), hard
++
++
++def panel_offsets(path, data):
++    if sha256_file(path) != PANEL_SHA:
++        raise ValueError("Gate panel file differs from the preselected archive")
++    panel = json.loads(path.read_text())
++    split = panel["splits"][GATE_SPLIT]
++    offsets = split["offsets"]
++    if (panel["manifest_sha256"] != sha256_file(data / "track_c_manifest.json")
++            or split["source"] != "val_l2.bin" or len(set(offsets)) != 256
++            or min(offsets) < 128 * 2048):
++        raise ValueError("Gate panel does not match the corpus or frozen exclusion")
++    return offsets
++
++
++@torch.no_grad()
++def panel_ce(model, data, offsets, device, dtype):
++    from train import autocast_context
++    tokens = np.memmap(data / "val_l2.bin", mode="r", dtype=np.uint16)
++    was_training = model.training
++    losses = []
++    model.eval()
++    try:
++        for i in range(0, len(offsets), 20):
++            rows = offsets[i:i+20]
++            block = np.stack([tokens[o:o+2049] for o in rows]).astype(np.int64)
++            ids = to_device(block, device)
++            with autocast_context(device, dtype):
++                loss = model(ids[:, :-1].contiguous(), ids[:, 1:].contiguous())
++            losses.append((len(rows), float(loss)))
++    finally:
++        model.train(was_training)
++    return sum(n * v for n, v in losses) / len(offsets)
++
++
++def learning_futile(ce5750, ce6000, panel, reference_panel):
++    if not all(map(math.isfinite, (ce5750, ce6000, panel, reference_panel))):
++        raise ValueError("Nonfinite evidence for the 6,000-update gate")
++    return ce5750 > REFERENCE_GRID[5750] and ce6000 > REFERENCE_GRID[6000] and panel >= reference_panel
+diff --git a/muon.py b/muon.py
+index 732efd0..4b20a55 100644
+--- a/muon.py
++++ b/muon.py
+@@ -28,7 +28,12 @@ def orthogonalize(matrix: torch.Tensor, steps: int) -> torch.Tensor:
+     return x.mT if transpose else x
+ 
+ 
+-def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps):
++ROW_DECAY = 0.95
++ROW_EPS = 1e-10
++
++
++def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps,
++                  row_moments=None):
+     """One compiled region for momentum, batched NS, decay and weight updates.
+ 
+     Lists contain disjoint logical matrix views of a single shape. Parameters
+@@ -39,8 +44,26 @@ def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps)
+     updates = orthogonalize(directions, ns_steps)
+     scale = 0.2 * math.sqrt(max(weights[0].shape))
+     torch._foreach_mul_(weights, 1.0 - lr * weight_decay)
+-    deltas = updates.float() * (-lr * scale)
++    step_scale = -lr * scale
++    update_fp32 = updates.float()
++    if row_moments is not None:
++        # NS has restored [matrix, output neuron, input feature] orientation.
++        if updates.dtype == torch.bfloat16:
++            # Fused Inductor pointwise reductions can elide the final BF16
++            # rounding. Expand its exact high 16 bits for both moment and delta.
++            bits = updates.view(torch.int16).to(torch.int32)
++            update_fp32 = (bits << 16).view(torch.float32)
++        energy = update_fp32.square().mean(dim=-1, keepdim=True)
++        moments = torch.stack(row_moments).lerp(energy, 1.0 - ROW_DECAY)
++        torch._foreach_copy_(row_moments, list(moments.unbind(0)))
++        gain = (moments.sqrt() + ROW_EPS).reciprocal()
++        normalized_energy = (energy * gain.square()).sum(dim=1, keepdim=True)
++        denominator = torch.where(normalized_energy == 0, 1.0, normalized_energy)
++        correction = (energy.sum(dim=1, keepdim=True) / denominator).sqrt()
++        step_scale = (gain * correction) * step_scale
++    deltas = update_fp32 * step_scale
+     torch._foreach_add_(weights, list(deltas.unbind(0)))
++    # Directional RMS is invariant under the per-matrix correction.
+     return updates
+ 
+ 
+@@ -50,7 +73,7 @@ class MuonAdamW(torch.optim.Optimizer):
+     def __init__(self, model: nn.Module, *, lr: float, muon_lr: float,
+                  weight_decay: float, betas: tuple[float, float],
+                  momentum: float = 0.95, ns_steps: int = 5,
+-                 compile_ns: bool = False):
++                 compile_ns: bool = False, normuon: bool = False):
+         if lr <= 0 or muon_lr <= 0 or weight_decay < 0:
+             raise ValueError("Learning rates must be positive and weight decay nonnegative")
+         if not 0 <= momentum < 1 or ns_steps < 1:
+@@ -101,6 +124,10 @@ class MuonAdamW(torch.optim.Optimizer):
+                  initial_lr=lr, weight_decay=0.0, betas=betas, eps=1e-8,
+                  kind="adamw"),
+         ]
++        self.normuon = normuon
++        if normuon:
++            groups[0].update(row_axis="output", row_decay=ROW_DECAY, row_eps=ROW_EPS,
++                             row_rule="post_ns_eps_outside_sqrt_preserve_frobenius")
+         super().__init__(groups, {})
+         self._init_adamw()
+         self._update_bucket = (
+@@ -148,6 +175,8 @@ class MuonAdamW(torch.optim.Optimizer):
+             state = self.state[p]
+             if not state:
+                 state["momentum_buffer"] = torch.zeros_like(p)
++                if self.normuon:
++                    state["row_second_moment"] = p.new_zeros((p.shape[0], 1))
+         for bucket in self._buckets:
+             active = [(p, start, rows) for p, start, rows in bucket if p.grad is not None]
+             if not active:
+@@ -159,8 +188,10 @@ class MuonAdamW(torch.optim.Optimizer):
+             # Optional unused parameters must not create new compiled list-length
+             # specializations or receive momentum/weight-decay updates.
+             kernel = self._update_bucket if len(active) == len(bucket) else update_bucket
++            row_moments = ([self.state[p]["row_second_moment"].narrow(0, start, rows)
++                            for p, start, rows in active] if self.normuon else None)
+             updates = kernel(weights, gradients, buffers, self._lr,
+-                             group["momentum"], group["weight_decay"], group["ns_steps"])
++                             group["momentum"], group["weight_decay"], group["ns_steps"], row_moments)
+             if self.record_diagnostics:
+                 scale = 0.2 * math.sqrt(max(weights[0].shape))
+                 update_squares.append(updates.float().square().sum() * scale**2)
+@@ -182,24 +213,35 @@ class MuonAdamW(torch.optim.Optimizer):
+ 
+     def state_dict(self):
+         state = super().state_dict()
+-        state["muon_version"] = 1
++        state["muon_version"] = 2 if self.normuon else 1
+         state["muon_execution"] = "batched_shape_v2"
+         state["adamw"] = self.adamw.state_dict()
+         return state
+ 
+     def load_state_dict(self, state_dict):
+-        if state_dict.get("muon_version") != 1 or "adamw" not in state_dict:
+-            raise ValueError("Expected a MuonAdamW v1 checkpoint")
++        version = 2 if self.normuon else 1
++        if state_dict.get("muon_version") != version or "adamw" not in state_dict:
++            raise ValueError(f"Expected a MuonAdamW v{version} checkpoint")
+         groups = state_dict["param_groups"]
+         if len(groups) != len(self.param_groups):
+             raise ValueError("Muon checkpoint parameter-group mismatch")
+         keys = ("kind", "param_names", "shapes", "splits", "initial_lr", "weight_decay",
+                 "momentum", "ns_steps", "nesterov", "scaling", "betas", "eps",
+-                "ns_coefficients", "ns_eps")
++                "ns_coefficients", "ns_eps", "row_axis", "row_decay", "row_eps", "row_rule")
+         for saved, current in zip(groups, self.param_groups):
+             for key in keys:
+                 if saved.get(key) != current.get(key):
+                     raise ValueError(f"Muon checkpoint mismatch for {key}")
++        if self.normuon:
++            for index, shape in zip(groups[0]["params"], groups[0]["shapes"], strict=True):
++                if index not in state_dict["state"]:  # Never received a gradient.
++                    continue
++                entry = state_dict["state"][index]
++                for key, expected in (("momentum_buffer", shape), ("row_second_moment", (shape[0], 1))):
++                    value = entry.get(key)
++                    if (not isinstance(value, torch.Tensor) or value.dtype != torch.float32
++                            or list(value.shape) != list(expected)):
++                        raise ValueError(f"Invalid NorMuon checkpoint {key} for parameter {index}")
+         aux = state_dict["adamw"]
+         if len(aux["param_groups"]) != 1:
+             raise ValueError("Auxiliary AdamW checkpoint group mismatch")
+diff --git b/scripts/run_future_supervision.py b/scripts/run_future_supervision.py
+new file mode 100644
+index 0000000..f5b94ca
+--- /dev/null
++++ b/scripts/run_future_supervision.py
+@@ -0,0 +1,167 @@
++"""Own the persistent candidate, its recovery and its conditional matched control."""
++import argparse
++import fcntl
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import time
++
++ROOT=Path(__file__).resolve().parents[1]
++sys.path.insert(0,str(ROOT))
++import track_c as tc
++from validation_reference import sha256_file
++
++GPU = os.environ.get("MINIPLE_GPU_UUID", "")
++
++
++def gpu_idle():
++    uuid=subprocess.check_output(["nvidia-smi","-i","0","--query-gpu=uuid","--format=csv,noheader"],text=True).strip()
++    busy=subprocess.check_output(["nvidia-smi","-i",GPU,"--query-compute-apps=pid","--format=csv,noheader"],text=True).strip()
++    if uuid != GPU or busy:
++        raise RuntimeError(f"Allocated GPU unavailable, detected {uuid}, compute PIDs {busy}")
++
++
++def recovery_state(out):
++    import torch
++    identity=(out/"run_id").read_text().strip()
++    paths=[out/"latest.pt", out/"target.pt", *out.glob("milestone_*.pt"),out/"mix_start.pt",
++           *out.glob("partial_*.pt"),out/"research_goal.pt"]
++    best, high=None,-1
++    for p in paths:
++        if p.is_file():
++            ck=torch.load(p,weights_only=False,map_location="cpu",mmap=True)
++            state=ck["track_c"]
++            if state["run_id"] != identity or state["completed_updates"] != ck["step"]+1:
++                raise ValueError(f"Foreign or invalid restart state {p}")
++            if state["completed_updates"]>high:
++                best,high=p,state["completed_updates"]
++            del ck
++    if best is None:
++        raise RuntimeError("No published recovery checkpoint")
++    return best
++
++
++def published_result(out):
++    events = tc.events(out)
++    finished = next((v for v in reversed(events) if v["event"] == "future_supervision_finish"), None)
++    if finished is None:
++        return None
++    step = finished["step"]
++    val = next(v for v in reversed(events) if v["event"] == "validation" and v["step"] == step)
++    save = next(v for v in reversed(events) if v["event"] == "checkpoint" and v["step"] == step)
++    path = out / f"partial_{step}.pt"
++    if not path.is_file() or path.name not in save["roles"]:
++        raise RuntimeError("Missing published endpoint")
++    start = next(r for r in events if r["event"] == "start")
++    inherited_tokens = start["tokens"]
++    inherited_time = tc.SHORT_PREFIX_SECONDS if inherited_tokens else 0.0
++    seconds, issued, aux2, aux3 = 0.0, 0, 0, 0
++    to_save = None
++    torn = False
++    for attempt in (out / "attempts.jsonl").read_text().splitlines():
++        sid = json.loads(attempt)["segment"]
++        segment = out / "segments" / sid
++        if sid == save["segment"]:
++            to_save = inherited_time + seconds + save["seconds"]
++        seconds += json.loads((segment / "exit.json").read_text())["seconds"]
++        journal = segment / "training-exposures.tsv"
++        if journal.exists():
++            with journal.open() as stream:
++                for line in stream:
++                    if not line.endswith("\n"):
++                        torn = True
++                    elif line.startswith("issue\t"):
++                        _, _, n, a, b = line.split()
++                        issued += int(n)
++                        aux2 += int(a)
++                        aux3 += int(b)
++    if save["consumed_tokens"] is not None and (torn or issued + inherited_tokens != save["consumed_tokens"]):
++        raise ValueError("Measured exposure count disagrees with trainer accounting")
++    train = next(r for r in reversed(events) if r["event"] == "train" and r["step"] == step)
++    summary = dict(reason=finished["reason"], step=step, ce=val["loss"], eligible=val["eligible"],
++                   inclusive_seconds_to_save=to_save, own_process_seconds=seconds,
++                   inherited_process_seconds=inherited_time, checkpoint=path.name, sha256=sha256_file(path),
++                   consumed_tokens=save["consumed_tokens"], charged_token_bound=save["charged_tokens"],
++                   logical_targets=save["tokens"], inherited_targets=inherited_tokens,
++                   issued_new_target_visits=issued, issued_auxiliary_events=[aux2, aux3],
++                   torn_journal=torn, logical_auxiliary_events=[train["logical_second_events"],
++                                                               train["logical_third_events"]],
++                   source_positions=save["source_positions"])
++    tc.write_json(out / "outcome.json", summary)
++    return summary
++
++
++def run_arm(out, project, mode, horizon):
++    attempts = out / "attempts.jsonl"
++    finished = published_result(out)
++    if finished is not None:
++        return finished
++    for retry in range(2):
++        gpu_idle()
++        cmd=["bash","scripts/train.sh","--track-c","--normuon","--future-supervision",mode,
++             "--dense-endpoint",str(horizon)]
++        if attempts.exists():
++            cmd+=["--resume",str(recovery_state(out))]
++        elif mode=="control":
++            cmd+=["--branch-from",str(project/"runs/exp_1_3_normuon/partial_6000.pt")]
++        env=dict(os.environ,PYTHON=sys.executable,GPU_ID="0",OUT_DIR=str(out),
++                 DATA_DIR=str(project/"data/ultrafineweb_3b"),OMP_NUM_THREADS="4",TORCHINDUCTOR_COMPILE_THREADS="4")
++        with (out/"launch.log").open("a") as log:
++            print("Command",json.dumps(cmd),"UTC epoch",time.time(),file=log,flush=True)
++            rc=subprocess.call(cmd,env=env,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT)
++        if rc==0:
++            # Finalization is read-only and uses the trainer's durable receipt.
++            finished = published_result(out)
++            if finished is None:
++                raise RuntimeError("Trainer exited without a scientific stop decision")
++            return finished
++        # Retry once for a terminated worker with a closed segment clock and a
++        # durable anchor; scientific/numerical errors and the hard budget stop propagate.
++        if rc not in (137,143,-9,-15) or retry or not attempts.exists():
++            raise RuntimeError(f"{mode} launcher exited {rc}; evidence retained")
++        sid=json.loads(attempts.read_text().splitlines()[-1])["segment"]
++        if not (out/"segments"/sid/"exit.json").is_file():
++            raise RuntimeError("Cannot charge the interrupted process")
++    raise RuntimeError("Recovery attempts exhausted")
++
++
++def main():
++    parser=argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("project",type=Path)
++    args=parser.parse_args()
++    project=args.project.resolve()
++    out=project/"runs/track_c_temporary_multitoken"
++    with (out/"study.lock").open("a") as lock:
++        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
++        receipt=json.loads((out/"preflight.json").read_text())
++        horizon=receipt["horizon"]
++        if horizon not in (8750,9250):
++            raise ValueError("No feasible locked horizon")
++        proposal=json.loads((out/"experiment.json").read_text())
++        rev=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
++        if (proposal["candidate_revision"]!=rev or proposal["optimization_endpoint_update"]!=horizon
++                or proposal["preflight_sha256"]!=sha256_file(out/"preflight.json")
++                or subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT)):
++            raise ValueError("Study source or locked proposal differs from launch")
++        result=run_arm(out,project,"candidate",horizon)
++        run_control=(horizon==9250 and result["eligible"] and result["ce"]<3.101557359099388
++                     and result["reason"] in ("planned_endpoint","research_goal"))
++        decision=dict(candidate=result,launch_control=run_control)
++        tc.write_json(out/"comparison-decision.json",decision)
++        if run_control:
++            control=out.parent/"track_c_temporary_multitoken_control"
++            control.mkdir(exist_ok=True)
++            if not (control/"experiment.json").exists():
++                for fname in ("preflight.json","gate-reference.json"):
++                    shutil.copy2(out/fname,control/fname)
++                tc.write_json(control/"experiment.json",dict(proposal,arm="ordinary matched horizon",parent_sha256=tc.SHORT_PARENT_SHA))
++            elif json.loads((control/"experiment.json").read_text()).get("preflight_sha256") != proposal["preflight_sha256"]:
++                raise ValueError("Existing comparator belongs to a different study")
++            decision["control"]=run_arm(control,project,"control",horizon)
++        tc.write_json(out/"comparison-decision.json",decision)
++
++if __name__=="__main__":
++    main()
+diff --git b/scripts/time_future_supervision.py b/scripts/time_future_supervision.py
+new file mode 100644
+index 0000000..c340b50
+--- /dev/null
++++ b/scripts/time_future_supervision.py
+@@ -0,0 +1,188 @@
++"""Measure paired complete updates and fix the six-hour horizon before scratch training."""
++import argparse
++import json
++import statistics
++import subprocess
++import sys
++import time
++from pathlib import Path
++from types import SimpleNamespace
++
++import numpy as np
++import torch
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++import future_supervision as fs
++import track_c as tc
++from model import MiniPLEConfig
++from sampled_softmax import CandidateBuilder
++from train import MemmapTokenLoader, autocast_context, compile_training_model, evaluate, make_optimizer
++from validation_reference import sha256_file
++
++
++def check_head(device):
++    # Repeated real word IDs exercise both sides of the tied head's sparse gradient.
++    gen = torch.Generator(device=device).manual_seed(1337)
++    n, t, d, v = 4, 97, 640, 512
++    h = torch.randn(n, t, d, generator=gen, device=device, dtype=torch.bfloat16).requires_grad_()
++    w = (torch.randn(v, d, generator=gen, device=device) * 0.02).requires_grad_()
++    y = torch.randint(v, (n,t), generator=gen, device=device)
++    y[:, 2::5] = 3
++    global_y = y.cpu().numpy().copy()
++    global_y[0, 5] = fs.BOS
++    a, _ = fs.coefficients(global_y, 0.5, 0.25)
++    a = fs.to_device(a, device)
++    wm = w.to(torch.bfloat16)
++    model = fs.FutureSupervisionModel.__new__(fs.FutureSupervisionModel)
++    torch.nn.Module.__init__(model)
++    from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
++    model._liger_ce = LigerFusedLinearCrossEntropyLoss()
++    with autocast_context(device,torch.bfloat16):
++        loss = model._liger_linear_ce(wm, h.reshape(-1,d), y.flatten()) + fs.sparse_correction(h, wm, y, a)
++    grads = torch.autograd.grad(loss, (h,w))
++    logits = h.float() @ wm.float().T
++    logp = logits.log_softmax(-1)
++    target_loss = lambda lab: -logp.gather(-1, lab.unsqueeze(-1)).squeeze(-1)
++    ref = ((1-a[0]-a[1])*target_loss(y) + a[0]*target_loss(y.roll(-1,1))
++           + a[1]*target_loss(y.roll(-2,1))).mean()
++    refgrads = torch.autograd.grad(ref, (h,w))
++    relative = [float((g.float()-r.float()).norm()/r.float().norm()) for g,r in zip(grads,refgrads)]
++    error = abs(float(loss.detach()-ref.detach()))
++    if max(relative) > 0.02 or error > 0.006:
++        raise ValueError(f"BF16 fused gradient/CE mismatch: {relative}, {error}")
++    return dict(loss=float(loss.detach()), explicit=float(ref.detach()), absolute_loss_error=error,
++                relative_hidden_gradient_error=relative[0], relative_weight_gradient_error=relative[1])
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("project", type=Path)
++    parser.add_argument("out", type=Path)
++    parser.add_argument("--confirm-cost", action="store_true",
++                        help="Measure the final logging/tied-head return path, retaining the initial cold costs")
++    args = parser.parse_args()
++    base, out = args.project, args.out
++    data = base / "data/ultrafineweb_3b"
++    panel = base / "runs/track_c_passage_readout/geometry-panels.json"
++    offsets = fs.panel_offsets(panel, data)
++    ck = base / "runs/exp_1_3_normuon/partial_6000.pt"
++    if sha256_file(ck) != tc.SHORT_PARENT_SHA:
++        raise ValueError("Reference checkpoint mismatch")
++    device = torch.device("cuda")
++    torch.manual_seed(1337)
++    torch.set_float32_matmul_precision("high")
++    torch.backends.cuda.matmul.allow_tf32 = True
++    torch.backends.cudnn.allow_tf32 = True
++    dtype = torch.bfloat16
++    receipt = dict(revision=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
++                   source_sha256=sha256_file(Path(fs.__file__)), parent_sha256=tc.SHORT_PARENT_SHA,
++                   gpu=subprocess.check_output(["nvidia-smi","--query-gpu=name,uuid,power.limit,driver_version",
++                                                "--format=csv,noheader"],text=True).strip(),
++                   bf16_gradient_check=check_head(device))
++    state = torch.load(ck, map_location="cpu", weights_only=False)
++    cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
++    raw = fs.FutureSupervisionModel(cfg).to(device)
++    raw.load_state_dict(state["model"])
++    opt = make_optimizer(raw, SimpleNamespace(**state["args"]), device)
++    opt.load_state_dict(state["optimizer"])
++    del state
++    if args.confirm_cost:
++        initial = json.loads((out/"initial-preflight.json").read_text())
++        if initial["gate_reference_sha256"] != sha256_file(out/"gate-reference.json"):
++            raise ValueError("Initial reference receipt changed")
++        fixed_eval_s = initial["fixed_evaluation_seconds"]
++        panel_s = initial["panel_seconds"]
++        panel_value = initial["panel_reference_ce"]
++    else:
++        val = MemmapTokenLoader(data/"val_l2.bin", 20, 2048, device, 1387)
++        start = time.perf_counter()
++        frozen = evaluate(raw, val, 128, device, dtype)
++        fixed_eval_s = time.perf_counter()-start
++        if abs(frozen - fs.REFERENCE_GRID[6000]) > 2e-5:
++            raise ValueError(f"Reference frozen CE mismatch: {frozen}")
++        start = time.perf_counter()
++        panel_value = fs.panel_ce(raw, data, offsets, device, dtype)
++        panel_s = time.perf_counter() - start
++        gate = dict(parent_sha256=tc.SHORT_PARENT_SHA, grid_ce=fs.REFERENCE_GRID, reproduced_frozen=frozen,
++                    panel_sha256=fs.PANEL_SHA, split=fs.GATE_SPLIT, offsets=offsets, panel_ce=panel_value,
++                    corpus_manifest_sha256=sha256_file(data/tc.MANIFEST), rows=256, context=2048, batch=20)
++        tc.write_json(out/"gate-reference.json",gate)
++    receipt.update(parameters=raw.num_parameters(), fixed_evaluation_seconds=fixed_eval_s,
++                   panel_seconds=panel_s, panel_reference_ce=panel_value,
++                   gate_reference_sha256=sha256_file(out/"gate-reference.json"))
++    model = compile_training_model(raw, "max-autotune-no-cudagraphs")
++    loader = MemmapTokenLoader(data/"stage1_l2.bin",20,2048,device,1347)
++    builder = CandidateBuilder(32768)
++    attempts = []
++    # Each pair reuses its exact stream offset and candidate sweep. Weights only
++    # serve for timing in this disposable process. Production starts from seed 1337.
++    blocks = (0, 1200, 250, 2250, 700, 1800, 1100, 2750, 125, 2325)
++    if args.confirm_cost:
++        blocks = (0, 1200, 250, 2250, 700, 1800, 1100, 2750)
++    journal = (out/"cost-confirmation-exposures.tsv").open("x",buffering=1) if args.confirm_cost else None
++    for i, original in enumerate(blocks):
++        for mode in (("ordinary","future") if i%2 == 0 else ("future","ordinary")):
++            loader.reset(original*163840)
++            builder.load_state_dict({"sweep_offset": (original * 20011) % 32768})
++            weights = fs.future_weights(original+1) if mode=="future" else (0.,0.)
++            torch.cuda.synchronize()
++            start = time.perf_counter()
++            counts = [0,0]
++            sizes = []
++            def record(tokens, events):
++                journal.write(f"issue\t{original+1}\t{tokens}\t{events[0]}\t{events[1]}\n")
++            hook = record if journal is not None and mode == "future" else None
++            hard_accum = torch.zeros((),device=device)
++            for _ in range(4):
++                loss, width, n, _, hard = fs.sampled_batch(model,loader,builder,10240,device,dtype,weights,hook)
++                if hook is not None:
++                    hard_accum.add_(hard.float()/4)
++                (loss / 4).backward()
++                counts = [a+b for a,b in zip(counts,n)]
++                sizes.append(width)
++            norm = torch.nn.utils.clip_grad_norm_(raw.parameters(),1.,foreach=True,error_if_nonfinite=True)
++            opt.step()
++            opt.zero_grad(set_to_none=True)
++            torch.cuda.synchronize()
++            if hook is not None:
++                journal.write(f"done\t{original+1}\n")
++            sec = time.perf_counter()-start
++            rec = dict(index=i,source_update=original+1,mode=mode,seconds=sec,widths=sizes,
++                       ordinary_targets=163840,auxiliary_events=counts,grad_norm=float(norm))
++            attempts.append(rec)
++            print(json.dumps(rec),flush=True)
++            progress = "cost-confirmation-progress.json" if args.confirm_cost else "preflight-progress.json"
++            tc.write_json(out/progress,attempts)
++    # First pair compiles both training graphs; second pair stabilizes clocks.
++    diffs=[]
++    for i in range(2,len(blocks)):
++        p={r["mode"]:r["seconds"] for r in attempts if r["index"]==i}
++        diffs.append(p["future"]-p["ordinary"])
++    cold={r["mode"]:r["seconds"] for r in attempts if r["index"]==0}
++    steady={k:statistics.median(r["seconds"] for r in attempts if r["index"]>=2 and r["mode"]==k)
++            for k in ("ordinary","future")}
++    # Conservatively charge the entire measured new cold graph above steady
++    # in addition to the old inclusive receipt. No credit for fewer launches.
++    cold_extra=max(0.,cold["future"]-steady["future"])
++    if args.confirm_cost:
++        cold_extra = max(cold_extra, initial["cold_increment_seconds"])
++    premium=max(0.,float(np.quantile(diffs,.75)),statistics.mean(diffs))
++    projections={str(h):20310.822057+(h-8750)*max(2.128,steady["ordinary"])+3000*premium
++                 +cold_extra+panel_s+(h-8750)/250*fixed_eval_s+20. for h in (8750,9250)}
++    horizon=next((h for h in (9250,8750) if projections[str(h)]<=fs.LIMIT_SECONDS),None)
++    receipt.update(timing=attempts,paired_seconds=diffs,steady_seconds=steady,
++                   paired_mean_seconds=statistics.mean(diffs),charged_per_treated_update=premium,
++                   cold_increment_seconds=cold_extra,projections_seconds=projections,
++                   horizon=horizon,planning_ceiling_seconds=fs.LIMIT_SECONDS,
++                   peak_allocated_bytes=torch.cuda.max_memory_allocated(),peak_reserved_bytes=torch.cuda.max_memory_reserved(),
++                   research_training_exposures=sum(r["ordinary_targets"] for r in attempts),
++                   auxiliary_events=[sum(r["auxiliary_events"][j] for r in attempts) for j in (0,1)])
++    if args.confirm_cost:
++        receipt["initial_preflight_sha256"] = sha256_file(out/"initial-preflight.json")
++        receipt["initial_research_exposures"] = initial["research_training_exposures"]
++        receipt["confirmation_cache"] = "isolated first preflight cache, initial cold increment retained"
++    tc.write_json(out/"preflight.json",receipt)
++    print("Selected horizon",horizon,"projected inclusive seconds",projections,flush=True)
++
++if __name__=="__main__":
++    main()
+diff --git a/scripts/track_c_launch.py b/scripts/track_c_launch.py
+index 80e97d3..ddaaf32 100644
+--- a/scripts/track_c_launch.py
++++ b/scripts/track_c_launch.py
+@@ -116,7 +116,21 @@ def launch(out, data, command):
+         env["MINIPLE_LAUNCH_NS"] = str(start)
+         rc = 1
+         try:
+-            rc = subprocess.call(command, env=env)
++            if "--future-supervision" in command:
++                from track_c import FUTURE_LIMIT_SECONDS, SHORT_PREFIX_SECONDS
++                mode = command[command.index("--future-supervision")+1]
++                prior = SHORT_PREFIX_SECONDS if mode == "control" else 0.0
++                for item in (out/"attempts.jsonl").read_text().splitlines():
++                    sid = json.loads(item)["segment"]
++                    if sid != segment:
++                        prior += json.loads((out/"segments"/sid/"exit.json").read_text())["seconds"]
++                remaining = FUTURE_LIMIT_SECONDS - prior - (time.monotonic_ns()-start)/1e9
++                try:
++                    rc = subprocess.call(command, env=env, timeout=max(0.0, remaining))
++                except subprocess.TimeoutExpired:
++                    rc = 124
++            else:
++                rc = subprocess.call(command, env=env)
+         finally:
+             end = time.monotonic_ns()
+             write_json(directory / "exit.json", dict(start_unix=start_wall, end_unix=time.time(),
+diff --git a/scripts/train.sh b/scripts/train.sh
+index cc8b8a0..0106f3b 100644
+--- a/scripts/train.sh
++++ b/scripts/train.sh
+@@ -25,6 +25,13 @@ original=("$@")
+ while (( $# )); do
+   case "$1" in
+     --track-c) track=1 ;;
++    --normuon|--short-dense) ;;
++    --future-supervision|--dense-endpoint)
++      key="$1"; shift; value="${1:?missing option value}"
++      case "$key:$value" in
++        --future-supervision:candidate|--future-supervision:control|--dense-endpoint:8750|--dense-endpoint:9250) ;;
++        *) echo "Unsupported study option $key $value" >&2; exit 2 ;;
++      esac ;;
+     --resume|--branch-from|--stop-after-update|--resume=*|--branch-from=*|--stop-after-update=*)
+       key="${1%%=*}"
+       if [[ "$1" == *=* ]]; then value="${1#*=}"; else shift; value="${1:?missing option value}"; fi
+diff --git a/track_c.py b/track_c.py
+index dac9682..d34990e 100644
+--- a/track_c.py
++++ b/track_c.py
+@@ -5,8 +5,7 @@ import os
+ from pathlib import Path
+ import tempfile
+ 
+-# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
+-TARGET = 3.0082439556717873
++TARGET = 3.0081611946225166
+ GRID = 40_960_000
+ CAP = 2_999_910_400
+ EVAL_BATCH = 20
+@@ -16,6 +15,27 @@ STREAMS = ("stage1_l2.bin", "decay_l2.bin", "decay_l3_qa.bin", "decay_l3_style.b
+ MANIFEST = "track_c_manifest.json"
+ 
+ 
++# Identity and both process-exit receipts of the parked, scratch-trained NorMuon parent.
++SHORT_PARENT_SHA = "4b2c49cec47df6394f811da34a7d83ed4c771a8cc40d01cd2d42740405089f6b"
++SHORT_PARENT_RUN = "44d909c1124d4a77890b25624bfedc78"
++SHORT_START, SHORT_END = 6000, 8750
++SHORT_PREFIX_SECONDS = 6749.991073772 + 6709.865249926
++SHORT_LIMIT_SECONDS = 20677.0
++FUTURE_LIMIT_SECONDS = 21900.0
++
++
++def short_prior_seconds(meter, inherited=SHORT_PREFIX_SECONDS):
++    prior = inherited
++    for line in (meter.out / "attempts.jsonl").read_text().splitlines():
++        sid = json.loads(line)["segment"]
++        if sid != meter.segment:
++            elapsed = json.loads((meter.out / "segments" / sid / "exit.json").read_text())["seconds"]
++            if not math.isfinite(elapsed) or elapsed < 0:
++                raise ValueError("Invalid previous continuation time")
++            prior += elapsed
++    return prior
++
++
+ def write_json(path, value):
+     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+         try:
+@@ -165,6 +185,8 @@ class RunMeter:
+         self.corpus = self.environment["corpus"]
+         core = {"model.py", "train.py", "muon.py", "sampled_softmax.py", "attention_sinks.py",
+                 "track_c.py", "data_progress.py", "validation_reference.py"}
++        if getattr(args, "future_supervision", None):
++            core.update(("future_supervision.py", "future_run.py"))
+         self.sources = {name: h for name, h in self.environment.get("source_sha256", {}).items() if name in core}
+         self.parent = None
+         self.previous = None
+@@ -198,7 +220,22 @@ class RunMeter:
+                 or state.get("completed_updates") != step
+                 or state.get("tokens") != step * ckpt["schedule"]["tokens_per_step"]):
+             raise ValueError("Invalid Track C checkpoint accounting or corpus identity")
+-        if state.get("sources") != self.sources:
++        digest = sha256_file(path)
++        short_branch = bool(getattr(args, "short_dense", False) and args.branch_from)
++        control_branch = getattr(args, "future_supervision", None) == "control" and args.branch_from
++        if short_branch or control_branch:
++            if (digest != SHORT_PARENT_SHA or state["run_id"] != SHORT_PARENT_RUN
++                    or step != SHORT_START or not state["exposure_exact"] or state["replay_bound"]
++                    or not args.normuon):
++                raise ValueError("Short dense training requires the preserved NorMuon update-6000 checkpoint")
++            old = state["sources"]
++            current = {k:v for k,v in self.sources.items()
++                       if not (control_branch and k in {"future_supervision.py","future_run.py"})}
++            if old.keys() != current.keys() or any(
++                old[k] != h for k, h in current.items() if k not in {"train.py", "track_c.py"}
++            ):
++                raise ValueError("Unrelated source change in short dense branch")
++        elif state.get("sources") != self.sources:
+             raise ValueError("Continuation source mismatch; future interventions need an explicit compatible branch contract")
+         for key in ("model", "optimizer", "scaler", "schedule", "loader_states",
+                     "torch_rng", "numpy_rng", "python_rng"):
+@@ -218,6 +255,10 @@ class RunMeter:
+                 or ("sampled_softmax" in required_loaders and "sweep_offset" not in loaders["sampled_softmax"])):
+             raise ValueError("Incomplete checkpoint continuation state")
+         for key, value in vars(args).items():
++            if control_branch and key in {"future_supervision", "dense_endpoint"}:
++                continue
++            if key == "short_dense" and (short_branch or not value and not ckpt["args"].get(key)):
++                continue
+             if key not in {"resume", "branch_from", "out_dir", "data_dir", "stop_after_update"}:
+                 if ckpt["args"].get(key) != value:
+                     raise ValueError(f"Checkpoint execution configuration mismatch: {key}")
+@@ -226,7 +267,7 @@ class RunMeter:
+             raise ValueError("Recovery requires the same run; branching requires a fresh run")
+         self.parent = dict(run_id=state["run_id"], segment=state["segment"],
+                            step=step, tokens=state["tokens"], replay_bound=state["replay_bound"],
+-                           exposure_exact=state["exposure_exact"], sha256=sha256_file(path),
++                           exposure_exact=state["exposure_exact"], sha256=digest,
+                            checkpoint=path.name)
+         self.replay_bound = state["replay_bound"]
+         self.exposure_exact = state["exposure_exact"]
+@@ -240,6 +281,13 @@ class RunMeter:
+             # reserve the entire unobserved log window rather than overrun the cap.
+             after = rows[index+1:]
+             segments = dict.fromkeys([state["segment"], *(r["segment"] for r in after)])
++            if getattr(args, "future_supervision", None):
++                from future_run import prior_exposures
++                lost, exact = prior_exposures(self.out, state["segment"], step, self.segment,
++                                              args.micro_batch * args.seq_len)
++                self.replay_bound += lost
++                self.exposure_exact &= exact
++                segments = ()
+             for sid in segments:
+                 tail = [r for r in after if r["segment"] == sid]
+                 first = next((r["tokens"] for r in tail if r["event"] == "start"), state["tokens"])
+diff --git a/train.py b/train.py
+index 22f4392..72866ae 100644
+--- a/train.py
++++ b/train.py
+@@ -166,6 +166,7 @@ def parse_args():
+     p.add_argument("--lr", type=float, default=6e-4)
+     p.add_argument("--muon-lr", type=float, default=8e-4,
+                    help="Muon peak LR with Moonlight scaling; --lr controls auxiliary AdamW")
++    p.add_argument("--normuon", action="store_true", help="Use magnitude-preserving row-adaptive Muon")
+     p.add_argument("--muon-momentum", type=float, default=0.95)
+     p.add_argument("--muon-ns-steps", type=int, default=5)
+     p.add_argument(
+@@ -226,9 +227,12 @@ def parse_args():
+     restore.add_argument("--resume", type=Path, default=None)
+     restore.add_argument("--branch-from", type=Path)
+     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
++    p.add_argument("--short-dense", action="store_true", help="Apply the NorMuon 6000–8750 exact-head square-root cooldown")
++    p.add_argument("--future-supervision", choices=("candidate", "control"),
++                   help="Temporary one-head future targets from scratch, or its ordinary matched suffix")
++    p.add_argument("--dense-endpoint", type=int, choices=(8750, 9250),
++                   help="Preflight-locked endpoint for the future-supervision comparison")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
+-    p.add_argument("--stop-on-target", action="store_true",
+-                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
+     return p.parse_args()
+ 
+ 
+@@ -268,7 +272,7 @@ def make_optimizer(model: nn.Module, args, device: torch.device):
+         model, lr=args.lr, muon_lr=args.muon_lr,
+         weight_decay=args.weight_decay, betas=(args.beta1, args.beta2),
+         momentum=args.muon_momentum, ns_steps=args.muon_ns_steps,
+-        compile_ns=args.compile and device.type == "cuda",
++        normuon=args.normuon, compile_ns=args.compile and device.type == "cuda",
+     )
+     for group in opt.param_groups:
+         print(f"optimizer {group['kind']}: {sum(p.numel() for p in group['params']):,} "
+@@ -282,8 +286,9 @@ def wsd_lr(
+     stage1_steps: int,
+     base_lr: float,
+     warmup_steps: int,
++    sqrt_decay: bool = False,
+ ) -> float:
+-    """Warmup -> Stable -> linear Decay to zero."""
++    """Warmup, stable LR, then the selected decay to zero."""
+     warmup_steps = max(1, int(warmup_steps))
+ 
+     if step < warmup_steps:
+@@ -298,7 +303,7 @@ def wsd_lr(
+     if decay_steps == 1:
+         return 0.0
+     frac = min(1.0, decay_index / (decay_steps - 1))
+-    return base_lr * (1.0 - frac)
++    return base_lr * (1.0 - (math.sqrt(frac) if sqrt_decay else frac))
+ 
+ 
+ def save_checkpoint(
+@@ -491,11 +496,29 @@ def main():
+             raise ValueError(f"--{name.replace('_', '-')} must be positive")
+     args.out_dir.mkdir(parents=True, exist_ok=True)
+ 
+-    if args.stop_on_target and not args.track_c:
+-        raise ValueError("--stop-on-target needs the instrumented --track-c run")
+     if args.branch_from and not args.track_c:
+         raise ValueError("Branch runs require --track-c")
++    if args.short_dense and not (args.track_c and args.normuon and (args.branch_from or args.resume)):
++        raise ValueError("--short-dense requires an instrumented NorMuon continuation")
++    if args.short_dense and args.stop_after_update not in (None, tc.SHORT_END):
++        raise ValueError("Short dense training has a fixed optimization endpoint")
++    if bool(args.future_supervision) != bool(args.dense_endpoint):
++        raise ValueError("Future supervision requires its locked dense endpoint")
++    if args.future_supervision:
++        if not (args.track_c and args.normuon and not args.short_dense and args.full_softmax_at_decay
++                and args.sampled_softmax == "pr360" and args.stop_after_update is None
++                and (args.micro_batch, args.grad_accum, args.seq_len, args.seed) == (20, 4, 2048, 1337)):
++            raise ValueError("The future-supervision study requires the matched dense scratch recipe")
++        if args.future_supervision == "candidate" and args.branch_from:
++            raise ValueError("Future supervision must begin at initialization")
++        if args.future_supervision == "control" and not (args.branch_from or args.resume):
++            raise ValueError("The matched control must restore its identified ordinary prefix")
+     meter = tc.RunMeter(args) if args.track_c else None
++    future = None
++    if args.future_supervision:
++        import future_supervision as fs
++        from future_run import FutureRun
++        future = FutureRun(args, meter, args.data_dir, meta)
+     if meter and (args.seq_len != tc.CONTEXT or args.eval_sequences != tc.EVAL_ROWS):
+         raise ValueError("Track C requires the frozen context and validation row count")
+ 
+@@ -537,8 +560,9 @@ def main():
+             meter.restore(ckpt, args, restore_path)
+             if device.type == "cuda" and "cuda_rng" not in ckpt:
+                 raise ValueError("Missing CUDA RNG state for continuation")
+-        if ckpt.get("optimizer", {}).get("muon_version") != 1:
+-            raise ValueError("Resume requires a MuonAdamW v1 checkpoint")
++        version = 2 if args.normuon else 1
++        if ckpt.get("optimizer", {}).get("muon_version") != version:
++            raise ValueError(f"Resume requires a MuonAdamW v{version} checkpoint")
+         cfg = MiniPLEConfig.from_checkpoint(ckpt["model_config"])
+         if cfg.vocab_size != vocab_size or cfg.max_seq_len != args.seq_len:
+             raise ValueError("Resume vocabulary/context mismatch; keep data and --seq-len unchanged")
+@@ -548,7 +572,8 @@ def main():
+     cfg.loss_backend = args.loss_backend
+     cfg.gradient_checkpointing = args.grad_checkpointing
+     cfg.ce_chunk_size = args.ce_chunk_size
+-    raw_model = MiniPLE(cfg).to(device)
++    model_type = fs.FutureSupervisionModel if future and future.candidate else MiniPLE
++    raw_model = model_type(cfg).to(device)
+     print(f"device: {device}; autocast dtype: {dtype}")
+     print(
+         f"trainable parameters: {raw_model.num_parameters():,} "
+@@ -681,9 +706,22 @@ def main():
+ 
+     if meter and (total_scheduled_tokens != tc.CAP or tokens_per_step > tc.GRID):
+         raise ValueError("Track C needs the exact token cap and at most one grid crossing per update")
++    lr_horizon = tc.SHORT_END if args.short_dense else total_steps
++    lr_decay_start = tc.SHORT_START if args.short_dense else stage1_steps
++    if future:
++        lr_horizon, lr_decay_start = future.horizon, future.cooldown
++        if (mix_start_steps, stage1_steps, total_steps) != (9155, 12817, 18310):
++            raise ValueError("Corpus stage boundaries must follow the original schedule")
++        schedule.update(future_supervision=args.future_supervision, auxiliary_ends=3000 if future.candidate else 0,
++                        gate_reference_sha256=future.reference_sha, clock_limit_seconds=fs.LIMIT_SECONDS)
++    full_start = lr_decay_start if args.full_softmax_at_decay else None
++    if args.short_dense or future:
++        schedule.update(optimization_steps=lr_horizon, cooldown_start=lr_decay_start,
++                        cooldown_shape="1-sqrt(progress)", full_head_start=full_start)
++        print(f"Optimization cooldown and full head: updates {lr_decay_start+1}–{lr_horizon}; original corpus boundaries retained.")
+     print(f"effective tokens/update: {tokens_per_step:,}")
+     print(
+-        f"stable LR: {stage1_steps:,} steps ({stage1_scheduled_tokens:,} predicted tokens; "
++        f"stage1 corpus horizon: {stage1_steps:,} steps ({stage1_scheduled_tokens:,} predicted tokens; "
+         f"requested {stage1_tokens:,})"
+     )
+     print(f"data mix starts: step {mix_start_steps:,} after {mix_start_scheduled_tokens:,} tokens")
+@@ -700,7 +738,7 @@ def main():
+     if sampled_builder is not None:
+         transitions = schedule_transitions(
+             total_steps, vocab_size,
+-            full_start_step=stage1_steps if args.full_softmax_at_decay else None,
++            full_start_step=full_start,
+         )
+         summary = ", ".join(
+             f"step {start:,}: {'full' if p == 0 else f'P={p:,}'}"
+@@ -766,6 +804,8 @@ def main():
+                     f"Resume peak-LR mismatch: checkpoint={ckpt_lr}, current={schedule['lr']}. "
+                     "Keep --lr unchanged when resuming/branching."
+                 )
++        if future and args.resume:
++            future.restore(ckpt["track_c"]["future_supervision"])
+         start_step = int(ckpt["step"]) + 1
+         restore_loader_states(
+             ckpt.get("loader_states", {}),
+@@ -797,6 +837,17 @@ def main():
+         raise ValueError("Checkpoint is already beyond the final update")
+ 
+     stop_step = total_steps if args.stop_after_update is None else args.stop_after_update
++    if args.short_dense or future:
++        stop_step = lr_horizon
++        if args.short_dense and (meter.first or (meter.out / "target.pt").exists()):
++            raise ValueError("A qualifying save already exists")
++        limit_seconds = fs.LIMIT_SECONDS if future else tc.SHORT_LIMIT_SECONDS
++        inherited = 0.0 if future and future.candidate else tc.SHORT_PREFIX_SECONDS
++        charged_seconds = tc.short_prior_seconds(meter, inherited)
++        if charged_seconds + meter.now() >= limit_seconds:
++            raise ValueError("The continuation clock is exhausted")
++        warm_seconds = 0.0
++        warm_updates = 0
+     if meter and meter.replay_bound:
+         stop_step = min(stop_step, (tc.CAP - meter.replay_bound) // tokens_per_step)
+     if (meter or args.stop_after_update is not None) and not start_step < stop_step <= total_steps:
+@@ -806,6 +857,7 @@ def main():
+     # Keep loss accumulation on-device; calling .item() per microbatch would
+     # force a CUDA synchronization and materially reduce single-GPU throughput.
+     recent_loss = torch.zeros((), device=device, dtype=torch.float32)
++    recent_hard = torch.zeros_like(recent_loss) if future else None
+     recent_steps = 0
+     window_tokens = 0
+     window_start = time.perf_counter()
+@@ -817,9 +869,11 @@ def main():
+         transitions = [(0, 0)]
+         if sampled_builder:
+             transitions = schedule_transitions(
+-                total_steps, vocab_size, full_start_step=stage1_steps if args.full_softmax_at_decay else None
++                total_steps, vocab_size, full_start_step=full_start
+             )
+         boundaries = {mix_start_steps, stage1_steps, warmup_steps, *(i for i, _ in transitions)}
++        if future:
++            boundaries.update((1500, 2999, 3000, lr_decay_start))
+         schedule["vocabulary_transitions"] = transitions
+         total_parameters = sum(p.numel() for p in raw_model.parameters())
+         # Exact tied output reads every token-embedding row; each input uses one PLE row.
+@@ -852,7 +906,7 @@ def main():
+         emit("training_start", step=start_step, tokens=meter.tokens)
+         window_start = time.perf_counter()
+     for step in range(start_step, stop_step):
+-        lr_stage = "stable" if step < stage1_steps else "decay"
++        lr_stage = "stable" if step < lr_decay_start else "decay"
+         if step < mix_start_steps:
+             data_stage = "L2"
+         elif step < stage1_steps:
+@@ -868,10 +922,11 @@ def main():
+ 
+         lr_factor = wsd_lr(
+             step,
+-            total_steps,
+-            stage1_steps,
++            lr_horizon,
++            lr_decay_start,
+             1.0,
+             warmup_steps,
++            sqrt_decay=bool(args.short_dense or future),
+         )
+         lr = args.lr * lr_factor
+         for group in optimizer.param_groups:
+@@ -882,14 +937,24 @@ def main():
+         requested_p = (
+             pr360_candidate_count(
+                 step, total_steps, vocab_size,
+-                full_start_step=stage1_steps if args.full_softmax_at_decay else None,
++                full_start_step=full_start,
+             )
+             if sampled_builder is not None else 0
+         )
+         actual_candidate_counts = []
+         update_tokens = 0
++        if future:
++            future.update = step + 1
++            weights = fs.future_weights(step + 1) if future.candidate else (0.0, 0.0)
+         for _ in range(args.grad_accum):
+-            if requested_p:
++            if future and requested_p:
++                batch_loss, width, counts, n, hard = fs.sampled_batch(
++                    model, active_loader, sampled_builder, requested_p, device, dtype, weights, future.begin)
++                loss = batch_loss / args.grad_accum
++                recent_hard.add_(hard.float() / args.grad_accum)
++                actual_candidate_counts.append(width)
++                update_tokens += n
++            elif requested_p:
+                 x, y, cpu_targets = active_loader.next_batch(return_cpu_targets=True)
+                 candidates_np, target_pos_np, actual_p = sampled_builder.build(
+                     requested_p, cpu_targets
+@@ -913,9 +978,13 @@ def main():
+             else:
+                 x, y = active_loader.next_batch()
+                 actual_candidate_counts.append(vocab_size)
++                if future:
++                    future.begin(x.numel(), (0, 0))
+                 with autocast_context(device, dtype):
+                     loss = model(x, y) / args.grad_accum
+-            if meter:
++                if future:
++                    recent_hard.add_(loss.detach().float())
++            if meter and not (future and requested_p):
+                 update_tokens += x.numel()
+             loss_accum.add_(loss.detach().float())
+             scaler.scale(loss).backward()
+@@ -928,6 +997,9 @@ def main():
+         scaler.step(optimizer)
+         scaler.update()
+         optimizer.zero_grad(set_to_none=True)
++        if future:
++            sync()
++            future.complete()
+ 
+         recent_loss.add_(loss_accum)
+         recent_steps += 1
+@@ -947,6 +1019,9 @@ def main():
+         if flush:
+             sync()
+             elapsed = time.perf_counter() - window_start
++            if (args.short_dense or future) and done - recent_steps > start_step:
++                warm_seconds += elapsed
++                warm_updates += recent_steps
+             tok_s = window_tokens / max(elapsed, 1e-9)
+             avg_loss = float((recent_loss / max(1, recent_steps)).item())
+             mem = ""
+@@ -971,6 +1046,13 @@ def main():
+                           steady_window=(done-recent_steps >= warmup_steps and
+                                          (stage, tuple(sorted(widths))) in seen_regimes),
+                           **memory()) if meter else {}
++            if future:
++                hard_value = float(recent_hard.item()) / recent_steps
++                window.update(ordinary_training_ce=hard_value, auxiliary_correction=avg_loss-hard_value,
++                              loss_kind="weighted_future_ce" if any(weights) else "ordinary_next_token_ce",
++                              future_weights=list(weights), logical_second_events=future.second,
++                              logical_third_events=future.third)
++                recent_hard.zero_()
+             emit("train", step=step + 1, tokens=processed,
+                         stage=stage, loss=avg_loss, averaged_steps=recent_steps,
+                         lr=lr, grad_norm=float(grad_norm), tokens_per_second=tok_s,
+@@ -987,7 +1069,10 @@ def main():
+ 
+         evaluate_now = grid_position is not None if meter else (
+             (args.eval_interval > 0 and done % args.eval_interval == 0) or done == total_steps)
++        if future and done in (5750, 6000, stop_step):
++            evaluate_now = True  # Off-grid recovery diagnostics never qualify.
+         target_now = False
++        goal_now = False
+         if evaluate_now:
+             t0 = time.perf_counter()
+             # Evaluate the uncompiled, ordinary next-token head on frozen rows.
+@@ -995,8 +1080,11 @@ def main():
+             extra = {}
+             if meter:
+                 sync()
+-                extra = dict(validation_seconds=time.perf_counter()-t0, eligible=meter.exposure_exact,
+-                             grid_tokens=grid_position, overshoot_tokens=processed+meter.replay_bound-grid_position)
++                eligible = meter.exposure_exact and grid_position is not None
++                extra = dict(validation_seconds=time.perf_counter()-t0, eligible=eligible,
++                             grid_tokens=grid_position, overshoot_tokens=(
++                                 processed+meter.replay_bound-grid_position if grid_position is not None else None))
++                goal_now = bool(future and eligible and val_loss <= 3.0)
+                 target_now = meter.exposure_exact and meter.first is None and tc.qualifies(val_loss, grid_position)
+             emit("validation", step=done, tokens=processed, loss=val_loss,
+                  perplexity=(math.exp(val_loss) if val_loss < 709 else None) if meter else math.exp(min(val_loss, 20)),
+@@ -1007,13 +1095,49 @@ def main():
+                              consumed_tokens=processed+meter.replay_bound if meter.exposure_exact else None)
+                 if target_now:
+                     meter.first = dict(point, preceding=meter.previous)
+-                meter.previous = point
+-
+-        if target_now and args.stop_on_target:
+-            stop_step = done  # Publish partial_<done>.pt with target.pt, then stop.
++                if grid_position is not None:
++                    meter.previous = point
++
++        finish_reason = None
++        if (args.short_dense or future) and evaluate_now:
++            if future and future.gate(done, val_loss, raw_model, device, dtype):
++                finish_reason = "learning_futility"
++            elif goal_now:
++                finish_reason = "research_goal"
++            elif target_now and not future:
++                finish_reason = "target"
++            elif done < stop_step:
++                # The cold first update is already charged. Forecast the next grid
++                # from warm whole-update windows and allow for evaluation and publication.
++                rate = warm_seconds / warm_updates if warm_updates else 2.50
++                if future:
++                    next_exact = done >= lr_decay_start
++                    floor_rate = 2.37 if next_exact else future.rates["ordinary"]
++                    rate = max(rate, floor_rate)
++                remaining_tokens = tc.GRID - (processed + meter.replay_bound) % tc.GRID
++                updates_to_grid = min(stop_step - done, math.ceil(remaining_tokens / tokens_per_step))
++                projected = (charged_seconds + meter.now() + rate * updates_to_grid
++                             + extra["validation_seconds"] + 20.0)
++                emit("budget", step=done, projected_inclusive_seconds=projected,
++                     seconds_per_update=rate, limit=limit_seconds)
++                if projected > limit_seconds:
++                    finish_reason = "clock"
++                warm_seconds = 0.0
++                warm_updates = 0
++            else:
++                finish_reason = "planned_endpoint"
++            if finish_reason:
++                stop_step = done
+         roles = []
+         if target_now:
+             roles.append("target.pt")
++        if future:
++            if goal_now:
++                roles.append("research_goal.pt")
++            if future.candidate and done in (3000, 6000):
++                roles.append(f"milestone_{done}.pt")
++            if done == 1 and not periodic:
++                roles.append("latest.pt")
+         if done == mix_start_steps and mix_start_steps < stage1_steps:
+             roles.append("mix_start.pt")
+         if done == stage1_steps:
+@@ -1030,8 +1154,11 @@ def main():
+                                        val_loader, sampled_builder)
+ 
+             def save(path):
++                measurement = meter.state(done) if meter else None
++                if future:
++                    measurement["future_supervision"] = future.state()
+                 save_checkpoint(path, raw_model, optimizer, step, states, args, schedule,
+-                                scaler, meter.state(done) if meter else None)
++                                scaler, measurement)
+ 
+             if meter:
+                 tc.publish_checkpoint(args.out_dir, roles, save, segment=meter.segment)
+@@ -1043,11 +1170,13 @@ def main():
+             else:
+                 for role in roles:
+                     save(args.out_dir / role)
+-        if target_now and args.stop_on_target:
+-            emit("target_stop", step=done, tokens=processed, loss=val_loss)
+-            break
+         if meter and flush:
+             window_start = time.perf_counter()
++        if finish_reason:
++            emit("future_supervision_finish" if future else "short_dense_finish",
++                 step=done, reason=finish_reason,
++                 inclusive_seconds=charged_seconds + meter.now())
++            break
+ 
+     if not meter and start_step == total_steps:
+         # Legacy callers may reopen an already complete checkpoint.

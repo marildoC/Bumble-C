@@ -199,7 +199,7 @@
     "Development-set result on the public validation stream; no instructor-held-out test set was available.",
     "No matched timing reference: the Bumble-C reference baseline used the same schedule, stopping rule, cold-cache policy and 350 W limit, but ran on a different rented RTX 3090 (driver 580.126.09 instead of 595.112.07, 4 instead of 8 Inductor compile threads). Track C requires the same hardware, software and cache state, so the Fast16 time-to-target is reported without a matched reference. The supplied assignment run (390 W, complete-run endpoint) is not a matched reference either.",
     "FP16 execution and doubled learning rates changed together in the 3B run; their separate effects come only from short-horizon pilots (development ledger rows 81, 84 and 86).",
-    "all_attempts_gpu_hours is not summed: several development rows record GPU-hours as TBD (04-Fast16/LEDGER.md). This run alone used 7.2849 GPU-hours to the target.",
+    "all_attempts_gpu_hours is not summed: several development rows record GPU-hours as TBD (04-Fast16/results/LEDGER.md). This run alone used 7.2849 GPU-hours to the target.",
     "Rented RTX 3090 at a 350 W power limit; other Bumble-C runs used 300-310 W on a different machine."
   ]
 }

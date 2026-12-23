@@ -1,7 +1,7 @@
 [
   {
     "folder": "04-Fast16",
-    "asset": "fast16-17750.pt",
+    "asset": "reference-fast16-17750.pt",
     "size": 1407276251,
     "sha256": "c0752f898a0b169653d7725399141ce4a1256de3da7cc298e3d666ca3de5f523",
     "step": 17750,
@@ -9,7 +9,7 @@
     "tag": "models-v1.0"
   },
   {
-    "folder": "05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m",
+    "folder": "03-Accelerated-MTP",
     "asset": "reference-accelerated-mtp-17500.pt",
     "size": 1407762096,
     "sha256": "9bd22b0dcd5df201d3b2ce41062ecedf2b2dc8b67bac4b93f20bbed0cc744b80",
@@ -18,7 +18,7 @@
     "tag": "models-v1.0"
   },
   {
-    "folder": "05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m",
+    "folder": "02-Original-MTP",
     "asset": "reference-original-mtp-18000.pt",
     "size": 1407761392,
     "sha256": "5d5501c720c566e7ba16fdd2e5709f50ceb5b3149d0cb93f1f5a6bce546716ca",
@@ -27,7 +27,7 @@
     "tag": "models-v1.0"
   },
   {
-    "folder": "05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m",
+    "folder": "01-Baseline-MiniPLE",
     "asset": "reference-baseline-miniple-18310.pt",
     "size": 1407301065,
     "sha256": "f59d25b1d85a1e0661dcf8552cb9eaaf270418784c61b5bbd9a661e051b7b90d",

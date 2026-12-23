@@ -227,6 +227,8 @@ def parse_args():
     restore.add_argument("--branch-from", type=Path)
     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
+    p.add_argument("--stop-on-target", action="store_true",
+                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
     return p.parse_args()
 
 
@@ -489,6 +491,8 @@ def main():
             raise ValueError(f"--{name.replace('_', '-')} must be positive")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
+    if args.stop_on_target and not args.track_c:
+        raise ValueError("--stop-on-target needs the instrumented --track-c run")
     if args.branch_from and not args.track_c:
         raise ValueError("Branch runs require --track-c")
     meter = tc.RunMeter(args) if args.track_c else None
@@ -1005,6 +1009,8 @@ def main():
                     meter.first = dict(point, preceding=meter.previous)
                 meter.previous = point
 
+        if target_now and args.stop_on_target:
+            stop_step = done  # Publish partial_<done>.pt with target.pt, then stop.
         roles = []
         if target_now:
             roles.append("target.pt")
@@ -1037,6 +1043,9 @@ def main():
             else:
                 for role in roles:
                     save(args.out_dir / role)
+        if target_now and args.stop_on_target:
+            emit("target_stop", step=done, tokens=processed, loss=val_loss)
+            break
         if meter and flush:
             window_start = time.perf_counter()
 

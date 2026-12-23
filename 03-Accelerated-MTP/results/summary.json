@@ -1,0 +1,21 @@
+{
+  "model": "Reference accelerated MTP",
+  "ce": 3.002040632069111,
+  "perplexity": 20.126565962307243,
+  "time": "7:39:53",
+  "seconds": 27593.4962,
+  "updates": 17500,
+  "processed_tokens": 2867200000,
+  "logical_tokens": 2867200000,
+  "parameters": 146496016,
+  "HellaSwag": 33.300139414459274,
+  "PIQA": 65.23394994559304,
+  "ARC-Easy": 53.74579124579124,
+  "ARC-Challenge": 26.27986348122867,
+  "status": "target stop",
+  "revision": "55c043804786c5663a961d438f7d0c557a510c45",
+  "run_id": "1fdd3f18370e4033a2d61bcb0338a6dd",
+  "checkpoint_sha256": "9bd22b0dcd5df201d3b2ce41062ecedf2b2dc8b67bac4b93f20bbed0cc744b80",
+  "folder": "03-Accelerated-MTP",
+  "run": "matched_accelerated-mtp"
+}

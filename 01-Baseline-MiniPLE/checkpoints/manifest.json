@@ -1,0 +1,9 @@
+{
+  "folder": "01-Baseline-MiniPLE",
+  "asset": "reference-baseline-miniple-18310.pt",
+  "size": 1407301065,
+  "sha256": "f59d25b1d85a1e0661dcf8552cb9eaaf270418784c61b5bbd9a661e051b7b90d",
+  "step": 18310,
+  "ce": 3.0099843591451645,
+  "tag": "models-v1.0"
+}

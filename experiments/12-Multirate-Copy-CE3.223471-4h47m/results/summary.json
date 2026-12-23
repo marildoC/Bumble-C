@@ -1,0 +1,21 @@
+{
+  "model": "Multirate copy",
+  "ce": 3.223471060395241,
+  "perplexity": 25.115145245318033,
+  "time": "4:47:33",
+  "seconds": 17253.2878,
+  "updates": 14000,
+  "processed_tokens": 2293760000,
+  "logical_tokens": 2293760000,
+  "parameters": 137340445,
+  "HellaSwag": 30.701055566620195,
+  "PIQA": 61.7519042437432,
+  "ARC-Easy": 47.51683501683502,
+  "ARC-Challenge": 24.14675767918089,
+  "status": "early stop",
+  "revision": "9037f7d37cfae12c17a6711cee693c91f8e034a3",
+  "run_id": "83c41cded9bc48b49220c0f12be7e92e",
+  "checkpoint_sha256": "abe8c43a6435dcb50058f2cce1bec7f72127b332a322fcccdd101c7f14f74157",
+  "folder": "experiments/12-Multirate-Copy-CE3.223471-4h47m",
+  "run": "track_c_multirate_copy"
+}

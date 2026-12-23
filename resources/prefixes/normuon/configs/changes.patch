@@ -1,0 +1,223 @@
+diff --git a/muon.py b/muon.py
+index 732efd0..4b20a55 100644
+--- a/muon.py
++++ b/muon.py
+@@ -28,7 +28,12 @@ def orthogonalize(matrix: torch.Tensor, steps: int) -> torch.Tensor:
+     return x.mT if transpose else x
+ 
+ 
+-def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps):
++ROW_DECAY = 0.95
++ROW_EPS = 1e-10
++
++
++def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps,
++                  row_moments=None):
+     """One compiled region for momentum, batched NS, decay and weight updates.
+ 
+     Lists contain disjoint logical matrix views of a single shape. Parameters
+@@ -39,8 +44,26 @@ def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps)
+     updates = orthogonalize(directions, ns_steps)
+     scale = 0.2 * math.sqrt(max(weights[0].shape))
+     torch._foreach_mul_(weights, 1.0 - lr * weight_decay)
+-    deltas = updates.float() * (-lr * scale)
++    step_scale = -lr * scale
++    update_fp32 = updates.float()
++    if row_moments is not None:
++        # NS has restored [matrix, output neuron, input feature] orientation.
++        if updates.dtype == torch.bfloat16:
++            # Fused Inductor pointwise reductions can elide the final BF16
++            # rounding. Expand its exact high 16 bits for both moment and delta.
++            bits = updates.view(torch.int16).to(torch.int32)
++            update_fp32 = (bits << 16).view(torch.float32)
++        energy = update_fp32.square().mean(dim=-1, keepdim=True)
++        moments = torch.stack(row_moments).lerp(energy, 1.0 - ROW_DECAY)
++        torch._foreach_copy_(row_moments, list(moments.unbind(0)))
++        gain = (moments.sqrt() + ROW_EPS).reciprocal()
++        normalized_energy = (energy * gain.square()).sum(dim=1, keepdim=True)
++        denominator = torch.where(normalized_energy == 0, 1.0, normalized_energy)
++        correction = (energy.sum(dim=1, keepdim=True) / denominator).sqrt()
++        step_scale = (gain * correction) * step_scale
++    deltas = update_fp32 * step_scale
+     torch._foreach_add_(weights, list(deltas.unbind(0)))
++    # Directional RMS is invariant under the per-matrix correction.
+     return updates
+ 
+ 
+@@ -50,7 +73,7 @@ class MuonAdamW(torch.optim.Optimizer):
+     def __init__(self, model: nn.Module, *, lr: float, muon_lr: float,
+                  weight_decay: float, betas: tuple[float, float],
+                  momentum: float = 0.95, ns_steps: int = 5,
+-                 compile_ns: bool = False):
++                 compile_ns: bool = False, normuon: bool = False):
+         if lr <= 0 or muon_lr <= 0 or weight_decay < 0:
+             raise ValueError("Learning rates must be positive and weight decay nonnegative")
+         if not 0 <= momentum < 1 or ns_steps < 1:
+@@ -101,6 +124,10 @@ class MuonAdamW(torch.optim.Optimizer):
+                  initial_lr=lr, weight_decay=0.0, betas=betas, eps=1e-8,
+                  kind="adamw"),
+         ]
++        self.normuon = normuon
++        if normuon:
++            groups[0].update(row_axis="output", row_decay=ROW_DECAY, row_eps=ROW_EPS,
++                             row_rule="post_ns_eps_outside_sqrt_preserve_frobenius")
+         super().__init__(groups, {})
+         self._init_adamw()
+         self._update_bucket = (
+@@ -148,6 +175,8 @@ class MuonAdamW(torch.optim.Optimizer):
+             state = self.state[p]
+             if not state:
+                 state["momentum_buffer"] = torch.zeros_like(p)
++                if self.normuon:
++                    state["row_second_moment"] = p.new_zeros((p.shape[0], 1))
+         for bucket in self._buckets:
+             active = [(p, start, rows) for p, start, rows in bucket if p.grad is not None]
+             if not active:
+@@ -159,8 +188,10 @@ class MuonAdamW(torch.optim.Optimizer):
+             # Optional unused parameters must not create new compiled list-length
+             # specializations or receive momentum/weight-decay updates.
+             kernel = self._update_bucket if len(active) == len(bucket) else update_bucket
++            row_moments = ([self.state[p]["row_second_moment"].narrow(0, start, rows)
++                            for p, start, rows in active] if self.normuon else None)
+             updates = kernel(weights, gradients, buffers, self._lr,
+-                             group["momentum"], group["weight_decay"], group["ns_steps"])
++                             group["momentum"], group["weight_decay"], group["ns_steps"], row_moments)
+             if self.record_diagnostics:
+                 scale = 0.2 * math.sqrt(max(weights[0].shape))
+                 update_squares.append(updates.float().square().sum() * scale**2)
+@@ -182,24 +213,35 @@ class MuonAdamW(torch.optim.Optimizer):
+ 
+     def state_dict(self):
+         state = super().state_dict()
+-        state["muon_version"] = 1
++        state["muon_version"] = 2 if self.normuon else 1
+         state["muon_execution"] = "batched_shape_v2"
+         state["adamw"] = self.adamw.state_dict()
+         return state
+ 
+     def load_state_dict(self, state_dict):
+-        if state_dict.get("muon_version") != 1 or "adamw" not in state_dict:
+-            raise ValueError("Expected a MuonAdamW v1 checkpoint")
++        version = 2 if self.normuon else 1
++        if state_dict.get("muon_version") != version or "adamw" not in state_dict:
++            raise ValueError(f"Expected a MuonAdamW v{version} checkpoint")
+         groups = state_dict["param_groups"]
+         if len(groups) != len(self.param_groups):
+             raise ValueError("Muon checkpoint parameter-group mismatch")
+         keys = ("kind", "param_names", "shapes", "splits", "initial_lr", "weight_decay",
+                 "momentum", "ns_steps", "nesterov", "scaling", "betas", "eps",
+-                "ns_coefficients", "ns_eps")
++                "ns_coefficients", "ns_eps", "row_axis", "row_decay", "row_eps", "row_rule")
+         for saved, current in zip(groups, self.param_groups):
+             for key in keys:
+                 if saved.get(key) != current.get(key):
+                     raise ValueError(f"Muon checkpoint mismatch for {key}")
++        if self.normuon:
++            for index, shape in zip(groups[0]["params"], groups[0]["shapes"], strict=True):
++                if index not in state_dict["state"]:  # Never received a gradient.
++                    continue
++                entry = state_dict["state"][index]
++                for key, expected in (("momentum_buffer", shape), ("row_second_moment", (shape[0], 1))):
++                    value = entry.get(key)
++                    if (not isinstance(value, torch.Tensor) or value.dtype != torch.float32
++                            or list(value.shape) != list(expected)):
++                        raise ValueError(f"Invalid NorMuon checkpoint {key} for parameter {index}")
+         aux = state_dict["adamw"]
+         if len(aux["param_groups"]) != 1:
+             raise ValueError("Auxiliary AdamW checkpoint group mismatch")
+diff --git a/scripts/train.sh b/scripts/train.sh
+index cc8b8a0..8a7c35f 100644
+--- a/scripts/train.sh
++++ b/scripts/train.sh
+@@ -25,6 +25,7 @@ original=("$@")
+ while (( $# )); do
+   case "$1" in
+     --track-c) track=1 ;;
++    --normuon) ;;
+     --resume|--branch-from|--stop-after-update|--resume=*|--branch-from=*|--stop-after-update=*)
+       key="${1%%=*}"
+       if [[ "$1" == *=* ]]; then value="${1#*=}"; else shift; value="${1:?missing option value}"; fi
+diff --git a/track_c.py b/track_c.py
+index dac9682..3bb0829 100644
+--- a/track_c.py
++++ b/track_c.py
+@@ -5,8 +5,7 @@ import os
+ from pathlib import Path
+ import tempfile
+ 
+-# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
+-TARGET = 3.0082439556717873
++TARGET = 3.0081611946225166
+ GRID = 40_960_000
+ CAP = 2_999_910_400
+ EVAL_BATCH = 20
+diff --git a/train.py b/train.py
+index 22f4392..712ff39 100644
+--- a/train.py
++++ b/train.py
+@@ -166,6 +166,7 @@ def parse_args():
+     p.add_argument("--lr", type=float, default=6e-4)
+     p.add_argument("--muon-lr", type=float, default=8e-4,
+                    help="Muon peak LR with Moonlight scaling; --lr controls auxiliary AdamW")
++    p.add_argument("--normuon", action="store_true", help="Use magnitude-preserving row-adaptive Muon")
+     p.add_argument("--muon-momentum", type=float, default=0.95)
+     p.add_argument("--muon-ns-steps", type=int, default=5)
+     p.add_argument(
+@@ -227,8 +228,6 @@ def parse_args():
+     restore.add_argument("--branch-from", type=Path)
+     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
+-    p.add_argument("--stop-on-target", action="store_true",
+-                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
+     return p.parse_args()
+ 
+ 
+@@ -268,7 +267,7 @@ def make_optimizer(model: nn.Module, args, device: torch.device):
+         model, lr=args.lr, muon_lr=args.muon_lr,
+         weight_decay=args.weight_decay, betas=(args.beta1, args.beta2),
+         momentum=args.muon_momentum, ns_steps=args.muon_ns_steps,
+-        compile_ns=args.compile and device.type == "cuda",
++        normuon=args.normuon, compile_ns=args.compile and device.type == "cuda",
+     )
+     for group in opt.param_groups:
+         print(f"optimizer {group['kind']}: {sum(p.numel() for p in group['params']):,} "
+@@ -491,8 +490,6 @@ def main():
+             raise ValueError(f"--{name.replace('_', '-')} must be positive")
+     args.out_dir.mkdir(parents=True, exist_ok=True)
+ 
+-    if args.stop_on_target and not args.track_c:
+-        raise ValueError("--stop-on-target needs the instrumented --track-c run")
+     if args.branch_from and not args.track_c:
+         raise ValueError("Branch runs require --track-c")
+     meter = tc.RunMeter(args) if args.track_c else None
+@@ -537,8 +534,9 @@ def main():
+             meter.restore(ckpt, args, restore_path)
+             if device.type == "cuda" and "cuda_rng" not in ckpt:
+                 raise ValueError("Missing CUDA RNG state for continuation")
+-        if ckpt.get("optimizer", {}).get("muon_version") != 1:
+-            raise ValueError("Resume requires a MuonAdamW v1 checkpoint")
++        version = 2 if args.normuon else 1
++        if ckpt.get("optimizer", {}).get("muon_version") != version:
++            raise ValueError(f"Resume requires a MuonAdamW v{version} checkpoint")
+         cfg = MiniPLEConfig.from_checkpoint(ckpt["model_config"])
+         if cfg.vocab_size != vocab_size or cfg.max_seq_len != args.seq_len:
+             raise ValueError("Resume vocabulary/context mismatch; keep data and --seq-len unchanged")
+@@ -1009,8 +1007,6 @@ def main():
+                     meter.first = dict(point, preceding=meter.previous)
+                 meter.previous = point
+ 
+-        if target_now and args.stop_on_target:
+-            stop_step = done  # Publish partial_<done>.pt with target.pt, then stop.
+         roles = []
+         if target_now:
+             roles.append("target.pt")
+@@ -1043,9 +1039,6 @@ def main():
+             else:
+                 for role in roles:
+                     save(args.out_dir / role)
+-        if target_now and args.stop_on_target:
+-            emit("target_stop", step=done, tokens=processed, loss=val_loss)
+-            break
+         if meter and flush:
+             window_start = time.perf_counter()
+ 

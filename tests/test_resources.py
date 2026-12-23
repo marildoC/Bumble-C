@@ -1,11 +1,13 @@
 """Release selection and artifact checks with disposable, byte-sized checkpoints."""
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 from resources import model_release, prepare_layout
@@ -19,9 +21,9 @@ class ResourceTests(unittest.TestCase):
 
     def test_release_keys_match_published_checkpoints(self):
         expected = {"fast16": "04-Fast16",
-                    "reference-accelerated": "05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m",
-                    "reference-original": "05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m",
-                    "reference-baseline": "05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m"}
+                    "reference-accelerated": "03-Accelerated-MTP",
+                    "reference-original": "02-Original-MTP",
+                    "reference-baseline": "01-Baseline-MiniPLE"}
         models = model_release.index_models(self.entries)
         self.assertEqual(models.keys(), expected.keys())
         for key, folder in expected.items():
@@ -35,7 +37,7 @@ class ResourceTests(unittest.TestCase):
         script = resources / "model_release.py"
         shutil.copyfile(model_release.__file__, script)
         entries = sorted(self.entries, key=lambda spec: spec["folder"])
-        accelerated = next(spec for spec in entries if "Reference-Accelerated" in spec["folder"])
+        accelerated = next(spec for spec in entries if spec["folder"] == "03-Accelerated-MTP")
         checkpoint = self.root / accelerated["folder"] / "checkpoints" / accelerated["asset"]
         checkpoint.parent.mkdir(parents=True)
         checkpoint.write_bytes(b"a")
@@ -72,3 +74,57 @@ class ResourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Refusing to overwrite"):
             prepare_layout.install(source, target)
         self.assertEqual(target.read_bytes(), b"original")
+
+    def test_release_url_builds_expected_github_download_link(self):
+        spec = {"tag": "models-v1.0", "asset": "reference-fast16-17750.pt"}
+        self.assertEqual(
+            model_release.release_url(spec),
+            "https://github.com/marildoC/Bumble-C/releases/download/models-v1.0/reference-fast16-17750.pt",
+        )
+
+    def test_fetch_downloads_verifies_and_rejects_bad_payloads(self):
+        payloads = {
+            "/good.pt": b"valid checkpoint payload",
+            "/corrupt.pt": b"wrong checkpoint payload",
+            "/oversized.pt": b"this payload is longer than expected",
+        }
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                data = payloads.get(self.path)
+                if data is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+
+        good = payloads["/good.pt"]
+        spec = {"tag": "models-v1.0", "asset": "good.pt", "size": len(good),
+                "sha256": hashlib.sha256(good).hexdigest()}
+        target = self.root / "checkpoints" / "good.pt"
+        model_release.fetch(spec, target, url=f"{base}/good.pt")
+        self.assertEqual(target.read_bytes(), good)
+        # Existing verified file returns without hitting the network again.
+        model_release.fetch(spec, target, url=f"{base}/missing.pt")
+
+        corrupt_target = self.root / "checkpoints" / "corrupt.pt"
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            model_release.fetch(spec, corrupt_target, url=f"{base}/corrupt.pt")
+        self.assertFalse(corrupt_target.exists())
+
+        oversized_target = self.root / "checkpoints" / "oversized.pt"
+        with self.assertRaisesRegex(ValueError, "exceeds expected size"):
+            model_release.fetch(spec, oversized_target, url=f"{base}/oversized.pt")
+        self.assertFalse(oversized_target.exists())

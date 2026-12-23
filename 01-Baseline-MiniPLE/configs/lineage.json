@@ -1,11 +1,12 @@
 [
   {
     "revision": "ee247630dabf8ece7006785c6a5f9ee5f5c447d4",
+    "patch_sha256": "cd5b6c5ca908dcf5e255238cb130a4eeb77c9b58f156ce29a2e9c397d0ee9ca4",
     "from_update": 0,
     "through_update": 18310,
-    "segment": "813379cc7b134f1e9e5dd339acf7740f",
+    "segment": "593779426cdb4a02b43dc81378e51dbd",
     "source": "src",
-    "seconds": 41354.028180821,
+    "seconds": 38464.353527778,
     "clock": "checkpoint save"
   }
 ]

@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "status": "verified_completed",
+  "track": "C",
+  "run_name": "rtx3090_matched_all/train_original-mtp",
+  "hypothesis": "Temporary three-token MTP through update 3,000 (weights 4:2:1, one shared softmax) improves learning per update without changing throughput, so the reference schedule reaches frozen validation CE <= 3.008244 where the unchanged baseline on the same GPU does not.",
+  "code_revision_or_patch": "03-Original-MTP snapshot 0f486f830212c91d18d0509df7aaa014ee5eb0e5 + 02-Original-MTP/configs/matched-schedule.patch (sha256 a402ea51daa8ab71dd26b0f56adf8136d6a70a969483943ebb3850854f306f29); suite revision 9a8f8c9eaa325a4530e5668b7890e2a7364ebbdf; published source 02-Original-MTP/src",
+  "command": "/root/bumble/01-Baseline-MiniPLE/src/.venv/bin/python scripts/track_c_launch.py launch /root/bumble/data/ultrafineweb_3b --out /root/bumble/runs/rtx3090_matched_all/train_original-mtp/run -- /root/bumble/01-Baseline-MiniPLE/src/.venv/bin/python -u train.py --data-dir /root/bumble/data/ultrafineweb_3b --out-dir /root/bumble/runs/rtx3090_matched_all/train_original-mtp/run --stage1-tokens 2100000000 --decay-tokens 900000000 --mix-start-tokens 1500000000 --micro-batch 20 --grad-accum 4 --seq-len 2048 --lr 6e-4 --muon-lr 8e-4 --warmup-tokens 10000000 --attn flash --loss-backend liger --dtype bf16 --sampled-softmax pr360 --full-softmax-at-decay --compile --compile-mode max-autotune-no-cudagraphs --log-interval 10 --eval-interval 250 --eval-sequences 128 --save-interval 1000 --seed 1337 --track-c --normuon --future-supervision candidate --matched-schedule --stop-on-target",
+  "seed": 1337,
+  "starting_condition": "random_weights_scratch",
+  "base_checkpoint_sha256": null,
+  "inherited_training_tokens": 0,
+  "parameters": {
+    "unique_total_during_training": 146496016,
+    "trainable": 146496016,
+    "active_per_token": 146496016,
+    "auxiliary": 0,
+    "deployed": 146496016
+  },
+  "data": {
+    "manifest": "resources/track_c_manifest.json",
+    "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+    "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+    "sources_and_revisions": [
+      "openbmb/Ultra-FineWeb 02c85641e3d19a854be2e09139c25adaa9518063 (en, content)",
+      "openbmb/Ultra-FineWeb-L3 bc3b1ba986fcaef6871b9790a413b16267c2de0f (en QA and multi-style synthetic)",
+      "Training streams byte-identical to the course canonical baselines/3b/data.sha256 (resources/reference-runs/data-verify.json)"
+    ],
+    "mixture_by_token_count": {
+      "stage1_l2.bin": 1499955200,
+      "decay_l2.bin": 874577920,
+      "decay_l3_qa.bin": 287293440,
+      "decay_l3_style.bin": 287293440
+    },
+    "nonpadding_token_exposures": 2949120000,
+    "replayed_tokens": 0,
+    "auxiliary_prediction_events": {
+      "second_token_targets": 489707143,
+      "third_token_targets": 244361269,
+      "last_logged_window_with_auxiliary_targets": 2999,
+      "note": "Extra supervised future targets on the same input positions; not counted as training tokens."
+    },
+    "sft_unmasked_response_tokens": 0
+  },
+  "training": {
+    "effective_batch_tokens": 163840,
+    "context_length": 2048,
+    "optimizer_and_schedule": "NorMuon+AdamW(muon_lr=0.0008, adamw_lr=0.0006, warmup_tokens=10000000, stage1_tokens=2100000000, decay_tokens=900000000, linear decay to update 18,310, sampled_softmax=pr360, full_softmax_at_decay=True, temporary MTP through update 3,000)",
+    "precision": "train=bf16 autocast, FP32 master weights; eval=bf16",
+    "eval_grid_tokens": 40960000,
+    "all_attempts_gpu_hours": null
+  },
+  "evaluation": {
+    "final_ce": 3.0036836862564087,
+    "trainer_qualifying_ce": 3.0036836862564087,
+    "trainer_evaluator_ce_delta": 0.0,
+    "target_ce": 3.0082439556717873,
+    "target_reached": true,
+    "preceding_evaluation": {
+      "step": 17750,
+      "tokens": 2908160000,
+      "consumed_tokens": 2908160000,
+      "ce": 3.009225979447365,
+      "seconds": 37433.519452644
+    },
+    "qualifying_evaluation": {
+      "step": 18000,
+      "tokens": 2949120000,
+      "consumed_tokens": 2949120000,
+      "ce": 3.0036836862564087,
+      "seconds": 37998.103875975
+    },
+    "best_observed_evaluation": null,
+    "actual_evaluation_token_positions": [
+      40960000,
+      81920000,
+      122880000,
+      163840000,
+      204800000,
+      245760000,
+      286720000,
+      327680000,
+      368640000,
+      409600000,
+      450560000,
+      491520000,
+      532480000,
+      573440000,
+      614400000,
+      655360000,
+      696320000,
+      737280000,
+      778240000,
+      819200000,
+      860160000,
+      901120000,
+      942080000,
+      983040000,
+      1024000000,
+      1064960000,
+      1105920000,
+      1146880000,
+      1187840000,
+      1228800000,
+      1269760000,
+      1310720000,
+      1351680000,
+      1392640000,
+      1433600000,
+      1474560000,
+      1515520000,
+      1556480000,
+      1597440000,
+      1638400000,
+      1679360000,
+      1720320000,
+      1761280000,
+      1802240000,
+      1843200000,
+      1884160000,
+      1925120000,
+      1966080000,
+      2007040000,
+      2048000000,
+      2088960000,
+      2129920000,
+      2170880000,
+      2211840000,
+      2252800000,
+      2293760000,
+      2334720000,
+      2375680000,
+      2416640000,
+      2457600000,
+      2498560000,
+      2539520000,
+      2580480000,
+      2621440000,
+      2662400000,
+      2703360000,
+      2744320000,
+      2785280000,
+      2826240000,
+      2867200000,
+      2908160000,
+      2949120000
+    ],
+    "checkpoint_sha256": "5d5501c720c566e7ba16fdd2e5709f50ceb5b3149d0cb93f1f5a6bce546716ca",
+    "benchmark_outputs": [
+      "02-Original-MTP/results/evaluation.json",
+      "02-Original-MTP/results/benchmarks.json"
+    ],
+    "zero_shot": {
+      "HellaSwag_acc_norm": 33.11093407687712,
+      "PIQA_acc": 64.90750816104462,
+      "ARC-Easy_acc": 54.04040404040404,
+      "ARC-Challenge_acc_norm": 25.25597269624573
+    },
+    "task_specific_outputs": [],
+    "test_set_status": "fixed_course_validation_only_l2_128x2048 (development set)"
+  },
+  "timing": {
+    "definition": "Primary: monotonic seconds from process launch to the qualifying scheduled validation and saved target checkpoint (endpoint checkpoint when the target is missed). Secondary: from just before update 1 to the same stop point. Both include compilation, validation and checkpoint writes.",
+    "process_to_target_seconds": 38000.949555412,
+    "training_start_to_target_seconds": 37994.63063943,
+    "process_to_endpoint_checkpoint_seconds": null,
+    "compile_cache_policy": "fresh local Inductor/Triton/CUDA caches per process; remote disabled",
+    "segments_and_interruptions": [
+      {
+        "segment": "6adf4046308849faa6b7100da7f3a101",
+        "start_step": 0,
+        "interruptions": 0
+      }
+    ],
+    "preprocessing_seconds": 3618.4256354146637,
+    "peak_allocated_gib": 19.248783588409424,
+    "peak_reserved_gib": 20.408203125,
+    "median_steady_tokens_per_second": {
+      "10240": 83003.67849960255,
+      "14336": 81455.93158493869,
+      "32768": 72808.39043536928
+    }
+  },
+  "environment": {
+    "gpu_model_and_uuid": "NVIDIA GeForce RTX 3090 (UUID removed in this publication; same physical GPU for all three suite runs)",
+    "gpu_power_clock_policy": "power.limit=350.00 W, max_sm=2115 MHz, max_mem=9751 MHz",
+    "driver_cuda_pytorch": "driver=580.126.09, cuda=12.8, torch=2.8.0+cu128, flash_attn=2.8.3.post1, liger_kernel=0.8.4, triton=3.4.0",
+    "package_versions_file": "02-Original-MTP/configs/execution.json",
+    "cpu_ram_storage": "cpu=AMD EPYC 7532 32-Core Processor, threads=64, ram_gib=157.00, disk_total_gib=160.0, platform=Linux-5.15.0-171-generic-x86_64-with-glibc2.39",
+    "compile_and_thread_settings": {
+      "OMP_NUM_THREADS": "4",
+      "TORCHINDUCTOR_COMPILE_THREADS": "4"
+    }
+  },
+  "correctness_checks": [
+    "data_sha256_verified=6/6 against the published runs (resources/reference-runs/data-verify.json)",
+    "source_matches_archived_segment_and_patch_digest (resources/reference-runs/materialized.json)",
+    "post_training_frozen_eval_bf16_batch20=3.003684 (delta_vs_trainer=0.000000)",
+    "checkpoint_sha256=5d5501c720c566e7ba16fdd2e5709f50ceb5b3149d0cb93f1f5a6bce546716ca",
+    "rtx3090_unit_tests: Ran 25 tests in 6.611s OK (resources/reference-runs/gpu-unit-tests.txt)",
+    "suite_report_gates=PASS: frozen CE reproduced, evaluated checkpoint matched, zero-shot complete without --limit, finished training (resources/reference-runs/matched_summary.json)",
+    "250-update pilot passed before the full run (resources/reference-runs/suite.json)"
+  ],
+  "limitations": [
+    "Single seed (1337): a preliminary observation, not a multi-seed result.",
+    "Development-set result on the public validation stream; no instructor-held-out test set was available.",
+    "Fast16, the fourth reference run, trained earlier on a different rented RTX 3090; comparisons with it are not matched timing comparisons.",
+    "all_attempts_gpu_hours is not available for the project; the suite itself ran for about 30.8 GPU-hours on one RTX 3090 (resources/reference-runs/suite.json)."
+  ]
+}

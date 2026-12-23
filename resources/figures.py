@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import FormatStrFormatter, StrMethodFormatter
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLE = ROOT / "05-All-Experiments" / "results.csv"
+TABLE = ROOT / "experiments" / "results.csv"
 INK = "#13324A"
 SLATE = "#455F73"
 TEAL = "#006E61"

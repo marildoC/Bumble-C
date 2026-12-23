@@ -1,6 +1,6 @@
 {
-  "checkpoint": "baseline-miniple-18310.pt",
-  "checkpoint_sha256": "2aac4f94d8f53ebee57caf3c6fe71767f98da0a86665d91a0de7e121c230aea8",
+  "checkpoint": "/root/bumble/runs/rtx3090_matched_all/train_baseline/run/final_l3_mix.pt",
+  "checkpoint_sha256": "f59d25b1d85a1e0661dcf8552cb9eaaf270418784c61b5bbd9a661e051b7b90d",
   "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
   "harness_version": "0.4.14.dev0",
   "harness_install": {
@@ -11,7 +11,7 @@
   "device": "cuda:0",
   "batch_size": 8,
   "torch_version": "2.8.0+cu128",
-  "evaluation_seconds": 243.85550154722296,
+  "evaluation_seconds": 272.86441051308066,
   "n_samples": {
     "hellaswag": {
       "original": 10042,
@@ -44,37 +44,37 @@
       "name": "hellaswag",
       "alias": "hellaswag",
       "sample_len": 10042,
-      "acc,none": 0.29575781716789484,
-      "acc_stderr,none": 0.004554499409291194,
-      "acc_norm,none": 0.32503485361481776,
-      "acc_norm_stderr,none": 0.004674306182532348
+      "acc,none": 0.2967536347341167,
+      "acc_stderr,none": 0.0045589338229953145,
+      "acc_norm,none": 0.33190599482174865,
+      "acc_norm_stderr,none": 0.004699350653695806
     },
     "piqa": {
       "name": "piqa",
       "alias": "piqa",
       "sample_len": 1838,
-      "acc,none": 0.6420021762785637,
-      "acc_stderr,none": 0.0111854604166172,
-      "acc_norm,none": 0.6322089227421109,
-      "acc_norm_stderr,none": 0.011250616646678655
+      "acc,none": 0.6403699673558215,
+      "acc_stderr,none": 0.011196669936752529,
+      "acc_norm,none": 0.6289445048966268,
+      "acc_norm_stderr,none": 0.011271222398600666
     },
     "arc_easy": {
       "name": "arc_easy",
       "alias": "arc_easy",
       "sample_len": 2376,
-      "acc,none": 0.5382996632996633,
-      "acc_stderr,none": 0.010229639820610701,
-      "acc_norm,none": 0.4718013468013468,
-      "acc_norm_stderr,none": 0.010243454104071733
+      "acc,none": 0.5374579124579124,
+      "acc_stderr,none": 0.010230952104570675,
+      "acc_norm,none": 0.47474747474747475,
+      "acc_norm_stderr,none": 0.010246690042583878
     },
     "arc_challenge": {
       "name": "arc_challenge",
       "alias": "arc_challenge",
       "sample_len": 1172,
-      "acc,none": 0.23976109215017063,
-      "acc_stderr,none": 0.012476304127453939,
-      "acc_norm,none": 0.2645051194539249,
-      "acc_norm_stderr,none": 0.012889272949313479
+      "acc,none": 0.22610921501706485,
+      "acc_stderr,none": 0.012224202097063337,
+      "acc_norm,none": 0.2525597269624573,
+      "acc_norm_stderr,none": 0.012696728980207687
     }
   }
 }

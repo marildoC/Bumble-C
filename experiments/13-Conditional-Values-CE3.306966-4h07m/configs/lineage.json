@@ -1,0 +1,20 @@
+[
+  {
+    "revision": "0f486f830212c91d18d0509df7aaa014ee5eb0e5",
+    "from_update": 0,
+    "through_update": 3000,
+    "segment": "dbaedff22e2b4d67a33299baa7110e4b",
+    "source": "../05-Original-MTP-CE3.084107-5h46m/src",
+    "seconds": 6701.791367989,
+    "clock": "checkpoint save"
+  },
+  {
+    "revision": "6df146a9416c6d76e7c4cb3872d37c89e08ef0de",
+    "from_update": 3000,
+    "through_update": 6500,
+    "segment": "5514b56fcb4c48bea5ff729e5f8b76d8",
+    "source": "src",
+    "seconds": 8118.455056163,
+    "clock": "checkpoint save"
+  }
+]

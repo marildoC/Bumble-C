@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import tempfile
 
-TARGET = 3.0081611946225166
+# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
+TARGET = 3.0082439556717873
 GRID = 40_960_000
 CAP = 2_999_910_400
 EVAL_BATCH = 20

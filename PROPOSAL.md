@@ -1,8 +1,8 @@
 # Experiment proposal · Bumble-C reference runs
 
-[Project](README.md) · [Course template](https://github.com/spindro/miniple-challenge/blob/main/templates/PROPOSAL.md) · [Reference runs](resources/reference-runs/) · [Demonstrations](#demonstrations)
+[Project](README.md) · [Course template](https://github.com/spindro/miniple-challenge/blob/main/templates/PROPOSAL.md) · [Report](REPORT.md) · [Demonstrations](DEMONSTRATIONS.md)
 
-> **When this was written.** This file was compiled on 17 December 2026, after the experiments ended, in the course's proposal format. It restates the plan of the final experiment as it was fixed before training. The suite's arms, patches, stopping rule and tests were committed in development revisions `77e36f8` (12:18 CET) and `9a8f8c9` (12:45 CET) on 15 December 2026. The suite started at 13:05 CET the same day. Fast16 was planned and launched earlier, as row 87 of [its ledger](04-Fast16/LEDGER.md). The earlier exploratory runs had no written proposal. Their history is in the ledgers linked below. The outcome columns of the final table were filled in afterwards and are marked as such.
+> **When this was written.** This file was compiled on 17 December 2026, after the experiments ended, in the course's proposal format. It restates the plan of the final experiment as it was fixed before training. The suite's arms, patches, stopping rule and tests were committed in development revisions `77e36f8` (12:18 CET) and `9a8f8c9` (12:45 CET) on 15 December 2026. The suite started at 13:05 CET the same day. Fast16 was planned and launched earlier, as row 87 of [its ledger](04-Fast16/results/LEDGER.md). The earlier exploratory runs had no written proposal. Their history is in the ledgers linked below. The outcome columns of the final table were filled in afterwards and are marked as such.
 
 - **Team / authors:** [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://github.com/CiottoloMaggico), [@AlessioCavedal](https://github.com/AlessioCavedal).
 - **Primary track:** C, training speed on one RTX 3090. Start from random initialization.
@@ -50,9 +50,9 @@
 - **Primary references and code revisions:**
   - **Starting code.** The [MiniPLE challenge](https://github.com/spindro/miniple-challenge) v1.0.2 code, and v1.1.0 for Fast16 and the current target.
   - **Snapshots.** Published at `ee247630` (baseline), `0f486f83` (original MTP), `55c04380` (accelerated MTP) and `71b8f198` (Fast16).
-  - **Sampled softmax.** Shared negatives credit [modded-nanogpt PR 360](https://github.com/KellerJordan/modded-nanogpt/pull/360).
+  - **Sampled softmax.** Shared negatives credit [modded-nanoGPT PR #360](https://github.com/KellerJordan/modded-nanogpt/pull/360).
   - **Evaluation.** [lm-evaluation-harness `d6de8164`](https://github.com/EleutherAI/lm-evaluation-harness/tree/d6de81643928d653435c431bae19945d41d32520).
-  - **MTP design.** The shared-head temporary MTP objective is our own design ([implementation](03-Original-MTP/src/future_supervision.py)). It adds no heads and differs from the Soft-MTP method in the course reading guide.
+  - **MTP design.** Temporary shared-head multi-token prediction builds on [modded-nanoGPT PR #178](https://github.com/KellerJordan/modded-nanogpt/pull/178), adapted into our sparse single-denominator implementation ([`future_supervision.py`](02-Original-MTP/src/future_supervision.py)) with document-boundary masking and zero extra heads.
 - **Known risks or uncertainties:**
   - One seed per run.
   - The target margin is small compared with the baseline's expected endpoint.
@@ -62,18 +62,18 @@
 
 ## Experiment ledger
 
-Outcome columns were filled in after the runs. Full records: [reference-suite ledger](resources/reference-runs/LEDGER.md), [Fast16 ledger](04-Fast16/LEDGER.md) (rows 87–88), [original MTP ledger](03-Original-MTP/LEDGER.md), [accelerated MTP ledger](02-Accelerated-MTP/LEDGER.md).
+Outcome columns were filled in after the runs. Full records: [reference-suite ledger](01-Baseline-MiniPLE/results/LEDGER.md), [original MTP ledger](02-Original-MTP/results/LEDGER.md), [accelerated MTP ledger](03-Accelerated-MTP/results/LEDGER.md), [Fast16 ledger](04-Fast16/results/LEDGER.md) (rows 87–88).
 
 | Run | Change / hypothesis | Seed | Tokens | GPU-hours | Result / status | Next decision |
 |---|---|---:|---:|---:|---|---|
-| control · [reference baseline](05-All-Experiments/17-Reference-Baseline-MiniPLE-CE3.009984-10h41m/) | Unchanged recipe, stop on target | 1337 | 2,999,910,400 | 10.69 | **Not reached**: 3.009984 at update 18,310, 10:41:04 | Report endpoint as not reached |
-| candidate · [reference original MTP](05-All-Experiments/16-Reference-Original-MTP-CE3.003684-10h33m/) | H1: temporary MTP | 1337 | 2,949,120,000 | 10.56 | **Reached** at update 18,000: 3.003684 in 10:33:21 (preceding 3.009226) | Submit `target.pt` |
-| candidate · [reference accelerated MTP](05-All-Experiments/15-Reference-Accelerated-MTP-CE3.002041-7h39m/) | H2: MTP + FP16 + doubled rates | 1337 | 2,867,200,000 | 7.67 | **Reached** at update 17,500: 3.002041 in 7:39:53 (preceding 3.010061) | Submit `target.pt` |
-| candidate · [Fast16](04-Fast16/) | H3: FP16 execution + doubled rates, different GPU | 1337 | 2,908,160,000 | 7.28 | **Reached** at update 17,750: 3.002137 in 7:17:06 (preceding 3.008384); timing not matched | Submit target checkpoint |
+| control · [01-Baseline-MiniPLE](01-Baseline-MiniPLE/) | Unchanged recipe, stop on target | 1337 | 2,999,910,400 | 10.69 | **Not reached**: 3.009984 at update 18,310, 10:41:04 | Report endpoint as not reached |
+| candidate · [02-Original-MTP](02-Original-MTP/) | H1: temporary MTP | 1337 | 2,949,120,000 | 10.56 | **Reached** at update 18,000: 3.003684 in 10:33:21 (preceding 3.009226) | Submit `target.pt` |
+| candidate · [03-Accelerated-MTP](03-Accelerated-MTP/) | H2: MTP + FP16 + doubled rates | 1337 | 2,867,200,000 | 7.67 | **Reached** at update 17,500: 3.002041 in 7:39:53 (preceding 3.010061) | Submit `target.pt` |
+| candidate · [04-Fast16](04-Fast16/) | H3: FP16 execution + doubled rates, different GPU | 1337 | 2,908,160,000 | 7.28 | **Reached** at update 17,750: 3.002137 in 7:17:06 (preceding 3.008384); timing not matched | Submit target checkpoint |
 | pilots ×3 | 250-update gates | 1337 | 40,960,000 each | 0.62 total | All passed | Start full runs |
 
 GPU-hours of the training rows are step wall times from the suite record and Fast16's primary timer. Evaluation, data preparation and earlier development are not included.
 
 ## Demonstrations
 
-Each model has a demonstration with its hypothesis, one reproducible evaluation and one failure case: [baseline](01-Baseline-MiniPLE/DEMONSTRATION.md) · [accelerated MTP](02-Accelerated-MTP/DEMONSTRATION.md) · [original MTP](03-Original-MTP/DEMONSTRATION.md) · [Fast16](04-Fast16/DEMONSTRATION.md).
+All four model demonstrations — hypotheses, reproducible evaluations, fixed-prompt samples, and failure cases — are collected in [DEMONSTRATIONS.md](DEMONSTRATIONS.md).

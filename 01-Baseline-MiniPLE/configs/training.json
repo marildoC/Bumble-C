@@ -1,7 +1,7 @@
 {
   "arguments": {
-    "data_dir": "data/ultrafineweb_3b",
-    "out_dir": "runs/control",
+    "data_dir": "/root/bumble/data/ultrafineweb_3b",
+    "out_dir": "/root/bumble/runs/rtx3090_matched_all/train_baseline/run",
     "validate_data_only": false,
     "stage1_tokens": 2100000000,
     "decay_tokens": 900000000,
@@ -36,10 +36,11 @@
     "resume": null,
     "branch_from": null,
     "track_c": true,
-    "stop_after_update": null
+    "stop_after_update": null,
+    "stop_on_target": true
   },
   "schedule_at_launch": {
-    "data_fingerprint": "aff351e77eaea831d21c8295cbd3f64f2b49d41a14aacd3f0ccff3fe8849b4cc",
+    "data_fingerprint": "2d5d8bebb022b2b7b1d29259c5c4b852140409f234f2c67b5bb5ac70982d57b3",
     "micro_batch": 20,
     "grad_accum": 4,
     "seq_len": 2048,

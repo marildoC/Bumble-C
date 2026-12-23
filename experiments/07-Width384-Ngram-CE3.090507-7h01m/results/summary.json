@@ -1,0 +1,21 @@
+{
+  "model": "Width 384 \u00b7 n-grams",
+  "ce": 3.0905073806643486,
+  "perplexity": 21.988231549501755,
+  "time": "7:01:42",
+  "seconds": 25301.8914,
+  "updates": 18309,
+  "processed_tokens": 2999910400,
+  "logical_tokens": 2999746560,
+  "parameters": 146401240,
+  "HellaSwag": 31.52758414658435,
+  "PIQA": 63.65614798694232,
+  "ARC-Easy": 52.44107744107745,
+  "ARC-Challenge": 25.853242320819113,
+  "status": "exposure cap",
+  "revision": "8972fcc2a86f6927210abab6dd2acaaddce6ce4b",
+  "run_id": "cc798b3e45ba434cbdf15152fc6f963c",
+  "checkpoint_sha256": "ed2c9e72faf0d0a58ed3afaf9f06d815156f4b34f797d4afddab11af6ca32aa2",
+  "folder": "experiments/07-Width384-Ngram-CE3.090507-7h01m",
+  "run": "track_c_width384_ngram"
+}

@@ -1,0 +1,3858 @@
+diff --git a/attention_sinks.py b/attention_sinks.py
+index 33fe92f..4008748 100644
+--- a/attention_sinks.py
++++ b/attention_sinks.py
+@@ -26,7 +26,7 @@ FLASH_ATTN_AVAILABLE = _wrapped_flash_attn_forward is not None
+ 
+ class _FlashAttentionWithSink(torch.autograd.Function):
+     @staticmethod
+-    def forward(ctx, q, k, v, sink_logits, dropout_p, window_left):
++    def forward(ctx, q, k, v, sink_logits, dropout_p, window_left, use_flash_rowsum=False):
+         head_dim = q.shape[-1]
+         padding = (-head_dim) % 8
+         if padding:
+@@ -41,6 +41,7 @@ class _FlashAttentionWithSink(torch.autograd.Function):
+         out = (out.float() * mass).to(q.dtype)
+         ctx.save_for_backward(q, k, v, out, total_lse, sink_logits, rng_state)
+         ctx.dropout_p, ctx.scale, ctx.window_left = dropout_p, scale, window_left
++        ctx.use_flash_rowsum = use_flash_rowsum
+         return out[..., :head_dim]
+ 
+     @staticmethod
+@@ -53,22 +54,33 @@ class _FlashAttentionWithSink(torch.autograd.Function):
+         dq, dk, dv = torch.empty_like(q), torch.empty_like(k), torch.empty_like(v)
+         # Using the sink-normalized output AND LSE yields the full softmax
+         # Jacobian for real tokens, including its Q/K normalization derivative.
+-        _wrapped_flash_attn_backward(
++        softmax_d = _wrapped_flash_attn_backward(
+             grad_out, q, k, v, out, total_lse, dq, dk, dv,
+             ctx.dropout_p, ctx.scale, True, ctx.window_left, 0, 0.0, None, False,
+             rng_state=rng_state,
+         )
+         sink_prob = torch.exp(sink_logits.float()[None, :, None] - total_lse)
+-        output_grad = (grad_out.float() * out.float()).sum(-1).transpose(1, 2)
++        if ctx.use_flash_rowsum and ctx.dropout_p == 0.0:
++            # Track C A5: FlashAttention already computed rowsum(dO * O) [B, H, T128].
++            output_grad = softmax_d[:, :, :grad_out.shape[1]]
++        else:
++            output_grad = (grad_out.float() * out.float()).sum(-1).transpose(1, 2)
+         dsink = -(sink_prob * output_grad).sum((0, 2)).to(sink_logits.dtype)
+-        return dq[..., :head_dim], dk[..., :head_dim], dv[..., :head_dim], dsink, None, None
++        return (dq[..., :head_dim], dk[..., :head_dim], dv[..., :head_dim], dsink,
++                None, None, None)
+ 
+ 
+-def flash_attention_with_sink(q, k, v, sink_logits, dropout_p=0.0, window_left=-1):
+-    """Causal GQA with [B, T, H, D] inputs and no quadratic attention allocation."""
++def flash_attention_with_sink(q, k, v, sink_logits, dropout_p=0.0, window_left=-1,
++                              use_flash_rowsum=False):
++    """Causal GQA with [B, T, H, D] inputs and no quadratic attention allocation.
++
++    ``use_flash_rowsum`` (Track C A5) reuses FlashAttention's backward row sum
++    for the sink gradient when dropout is 0.
++    """
+     if _wrapped_flash_attn_forward is None:
+         raise RuntimeError("Attention sinks require the pinned FlashAttention installation; run scripts/install.sh")
+-    return _FlashAttentionWithSink.apply(q, k, v, sink_logits, dropout_p, window_left)
++    return _FlashAttentionWithSink.apply(q, k, v, sink_logits, dropout_p, window_left,
++                                         use_flash_rowsum)
+ 
+ 
+ @torch.library.custom_op("miniple::flash_attention_cached", mutates_args=("key_cache", "value_cache"))
+diff --git b/fused_norm.py b/fused_norm.py
+new file mode 100644
+index 0000000..2bb5c20
+--- /dev/null
++++ b/fused_norm.py
+@@ -0,0 +1,184 @@
++"""Track C N1 (plan 03): residual add + RMSNorm whose backward does one pass.
++
++In the reference block, the MLP's input is ``s = x + attn_out`` and the MLP
++normalizes it. Inductor fuses the forward (add + norm) into one kernel. Its
++backward needs two: a row kernel for ``ds`` (plus the residual gradient), then a
++column reduction that re-reads ``s`` and the incoming gradient for the weight
++gradient (``triton_red_fused__to_copy_mul_sum_2``, 0.208 ms per call on the A10G;
++ledger rows 34, 65).
++
++``add_rms_norm`` keeps the forward as plain ops, so Inductor still fuses it, and
++replaces the backward with one Triton pass. Each program normalizes a block of
++rows again (recomputing ``rstd`` from ``s``), writes ``ds + ds_residual`` and
++keeps a partial weight-gradient sum, reduced at the end over programs.
++
++Math (FP32 inside the kernel), with ``r = (mean(s**2) + eps) ** -0.5``,
++``xhat = s * r`` and ``g = dy * w``::
++
++    ds = r * (g - xhat * mean(g * xhat)) + ds_residual
++    dw = sum over rows of dy * xhat
++
++Outside CUDA the backward runs the same formula with torch ops, which the CPU
++tests compare with autograd of the reference ops.
++"""
++
++from __future__ import annotations
++
++import torch
++import torch.nn.functional as F
++
++try:
++    import triton
++    import triton.language as tl
++except ImportError:  # CPU-only environments: the torch backward is used
++    triton = None
++    tl = None
++
++KERNEL_DTYPES = (torch.bfloat16, torch.float16)
++DEFAULT_PROGRAMS = 320  # 4 per SM on 80 SMs; each program sums its rows' dw
++
++
++def add_rms_norm_backward_reference(dy, ds_res, s, w, eps):
++    """(ds_total, dw) of ``y = rms_norm(s, w)`` plus the residual gradient."""
++    s32 = s.float()
++    r = torch.rsqrt(s32.square().mean(-1, keepdim=True) + eps)
++    xhat = s32 * r
++    g = dy.float() * w.float()
++    ds = r * (g - xhat * (g * xhat).mean(-1, keepdim=True)) + ds_res.float()
++    dw = (dy.float() * xhat).sum(0)
++    return ds.to(s.dtype), dw.to(w.dtype)
++
++
++if triton is not None:
++
++    @triton.jit
++    def _add_rms_norm_backward_kernel(
++        dy_ptr,
++        dres_ptr,
++        s_ptr,
++        w_ptr,
++        ds_ptr,
++        dw_partial_ptr,
++        M,
++        N,
++        eps,
++        rows_per_program,
++        stride_dy,
++        stride_dres,
++        stride_s,
++        stride_ds,
++        BLOCK_N: tl.constexpr,
++    ):
++        pid = tl.program_id(0)
++        cols = tl.arange(0, BLOCK_N)
++        mask = cols < N
++        w = tl.load(w_ptr + cols, mask=mask, other=0.0).to(tl.float32)
++        dw = tl.zeros((BLOCK_N,), dtype=tl.float32)
++        row_start = pid * rows_per_program
++        row_end = tl.minimum(row_start + rows_per_program, M)
++        for row in range(row_start, row_end):
++            s = tl.load(s_ptr + row * stride_s + cols, mask=mask, other=0.0)
++            s = s.to(tl.float32)
++            dy = tl.load(dy_ptr + row * stride_dy + cols, mask=mask, other=0.0)
++            dy = dy.to(tl.float32)
++            dres = tl.load(dres_ptr + row * stride_dres + cols, mask=mask, other=0.0)
++            r = 1.0 / tl.sqrt(tl.sum(s * s, axis=0) / N + eps)
++            xhat = s * r
++            g = dy * w
++            ds = r * (g - xhat * (tl.sum(g * xhat, axis=0) / N)) + dres.to(tl.float32)
++            tl.store(ds_ptr + row * stride_ds + cols, ds, mask=mask)
++            dw += dy * xhat
++        tl.store(dw_partial_ptr + pid * N + cols, dw, mask=mask)
++
++
++def launch_add_rms_norm_backward(dy, ds_res, s, w, eps, programs=DEFAULT_PROGRAMS):
++    """(ds_total, dw) with the Triton kernel for 2-D ``dy``, ``ds_res``, ``s``."""
++    m, n = s.shape
++    programs = max(1, min(programs, m))
++    rows = triton.cdiv(m, programs)
++    ds = torch.empty_like(s)
++    partial = torch.empty((programs, n), device=s.device, dtype=torch.float32)
++    _add_rms_norm_backward_kernel[(programs,)](
++        dy,
++        ds_res,
++        s,
++        w,
++        ds,
++        partial,
++        m,
++        n,
++        eps,
++        rows,
++        dy.stride(0),
++        ds_res.stride(0),
++        s.stride(0),
++        ds.stride(0),
++        BLOCK_N=triton.next_power_of_2(n),
++    )
++    return ds, partial.sum(0).to(w.dtype)
++
++
++@torch.library.custom_op("miniple::add_rms_norm_backward", mutates_args=())
++def add_rms_norm_backward(
++    dy: torch.Tensor,
++    ds_res: torch.Tensor,
++    s: torch.Tensor,
++    w: torch.Tensor,
++    eps: float,
++) -> tuple[torch.Tensor, torch.Tensor]:
++    """One-pass backward of ``rms_norm(s, w)`` plus the residual gradient."""
++    usable = (
++        triton is not None
++        and s.is_cuda
++        and s.dtype in KERNEL_DTYPES
++        and s.stride(-1) == 1
++        and dy.stride(-1) == 1
++        and ds_res.stride(-1) == 1
++    )
++    if not usable:
++        return add_rms_norm_backward_reference(dy, ds_res, s, w, eps)
++    return launch_add_rms_norm_backward(dy, ds_res, s, w, eps)
++
++
++@add_rms_norm_backward.register_fake
++def _(dy, ds_res, s, w, eps):
++    return torch.empty_like(s), torch.empty_like(w)
++
++
++class _AddRMSNorm(torch.autograd.Function):
++    """``s = x + delta; y = rms_norm(s, w)`` returning (s, y)."""
++
++    @staticmethod
++    def forward(ctx, x, delta, w, eps):
++        s = x + delta
++        y = F.rms_norm(s, (s.shape[-1],), w, eps)
++        ctx.save_for_backward(s, w)
++        ctx.eps = eps
++        return s, y
++
++    @staticmethod
++    def backward(ctx, ds_out, dy):
++        s, w = ctx.saved_tensors
++        n = s.shape[-1]
++        if ds_out is None:
++            ds_out = torch.zeros_like(s)
++        if dy is None:
++            dy = torch.zeros_like(s)
++        ds, dw = add_rms_norm_backward(
++            dy.reshape(-1, n).contiguous(),
++            ds_out.reshape(-1, n).contiguous(),
++            s.reshape(-1, n),
++            w,
++            ctx.eps,
++        )
++        ds = ds.view(s.shape)
++        return ds, ds, dw, None
++
++
++def add_rms_norm(
++    x: torch.Tensor, delta: torch.Tensor, weight: torch.Tensor, eps: float
++) -> tuple[torch.Tensor, torch.Tensor]:
++    """(x + delta, rms_norm(x + delta, weight)) with the one-pass backward."""
++    if x.dtype != delta.dtype:
++        raise ValueError("x and delta must have the same dtype (the residual stream's)")
++    return _AddRMSNorm.apply(x, delta, weight, eps)
+diff --git b/future_run.py b/future_run.py
+new file mode 100644
+index 0000000..e252253
+--- /dev/null
++++ b/future_run.py
+@@ -0,0 +1,230 @@
++"""Dense-study accounting, frozen comparison points and stopping decisions."""
++from contextlib import contextmanager
++import json
++import math
++
++import future_supervision as fs
++import track_c as tc
++from validation_reference import sha256_file
++
++
++# Frozen, full-vocabulary results from the healthy MTP trajectory.
++WINDOW_REFERENCE = {4000: 3.396095499396324, 4250: 3.3872042819857597}
++WINDOW_MARGIN = 0.005
++
++
++def window_result(first, last):
++    if not all(math.isfinite(x) for x in (first, last)):
++        raise ValueError("Missing or nonfinite matched window validation")
++    deficits = {k: v - WINDOW_REFERENCE[k] for k, v in ((4000, first), (4250, last))}
++    return dict(first_ce=first, last_ce=last, parent_ce=WINDOW_REFERENCE, deficits=deficits,
++                margin=WINDOW_MARGIN, passes_ce_gate=last < first and max(deficits.values()) <= WINDOW_MARGIN)
++
++
++def prior_exposures(out, anchor, completed, current, micro_size):
++    """Charge all discarded microbatches; an interrupted update remains explicitly uncertain."""
++    segments = [json.loads(s)["segment"] for s in (out/"attempts.jsonl").read_text().splitlines()]
++    names = segments[segments.index(anchor):segments.index(current)]
++    count, exact = 0, True
++    for name in names:
++        journal = out/"segments"/name/"training-exposures.tsv"
++        if not journal.exists():
++            if any(r["segment"] == name and r["event"] == "training_start" for r in tc.events(out)):
++                raise ValueError("Missing exposure journal for a training segment")
++            continue
++        pending = []
++        with journal.open() as stream:
++            for line in stream:
++                if not line.endswith("\n"):
++                    # The partial line may have been another issued microbatch.
++                    count += micro_size
++                    exact = False
++                    break
++                kind, u, *fields = line.split()
++                step = int(u)
++                if name == anchor and step <= completed:
++                    continue
++                if kind == "issue":
++                    tokens, second, third = map(int, fields)
++                    if tokens != micro_size or not 0 <= third <= second <= tokens:
++                        raise ValueError("Invalid training exposure journal entry")
++                    count += tokens
++                    pending.append(step)
++                elif kind == "done":
++                    if pending != [step] * 4:
++                        raise ValueError("Incomplete logical update in exposure journal")
++                    pending.clear()
++                else:
++                    raise ValueError("Unknown exposure journal entry")
++        exact &= not pending
++    return count, exact
++
++
++class FutureRun:
++    def __init__(self, args, meter, data, meta):
++        self.candidate = args.future_supervision == "candidate"
++        self.horizon = args.dense_endpoint
++        self.cooldown = self.horizon - 2750
++        self.meter = meter
++        self.data = data
++        out = meter.out
++        receipt = json.loads((out/"preflight.json").read_text())
++        ref_path = out/"gate-reference.json"
++        self.reference_sha = sha256_file(ref_path)
++        self.reference = json.loads(ref_path.read_text())
++        self.window = bool(getattr(args, "range_scaled_mlp", False) and args.stop_after_update == 4250)
++        self.accelerated = bool(getattr(args, "accelerator", None))
++        self.paired = self.window or self.accelerated
++        self.consecutive_clips = self.peak_clips = self.gate_warnings = 0
++        self.health = {}
++        self.health_stop = False
++        if self.accelerated or "acceleration" in receipt:
++            expected = dict(execution=tc.execution_profile(args), sources=meter.sources,
++                            reference_ce={str(k): v for k, v in WINDOW_REFERENCE.items()}, margin=WINDOW_MARGIN)
++            if self.accelerated and args.accelerator in tc.SINGLE_DECODER:
++                expected["recipe"] = tc.DENSE_RECIPE
++                if any(getattr(args, k) != v for k,v in tc.DENSE_RECIPE.items()):
++                    raise ValueError("Changed the measured optimizer, data or batch schedule")
++                if (not receipt.get("precision_sha256") or
++                        not 0 < receipt["forecast_seconds"] <= tc.MTP_RUNTIME):
++                    raise ValueError("Missing numerical verification or invalid time forecast")
++            if (not self.accelerated or self.reference_sha != tc.MTP_GATE_SHA
++                    or receipt.get("acceleration") != expected):
++                raise ValueError("Accelerator configuration differs from measured profile")
++        if self.window or "range_window" in receipt:
++            expected = dict(execution=tc.RANGE_PROFILE, stop_update=4250, parent_sha256=tc.MTP_PREFIX_SHA,
++                            reference_ce={str(k): v for k, v in WINDOW_REFERENCE.items()},
++                            margin=WINDOW_MARGIN, sources=meter.sources)
++            if (not self.window or not self.candidate or self.horizon != 9250
++                    or not (args.branch_from or args.resume) or self.reference_sha != tc.MTP_GATE_SHA
++                    or receipt.get("range_window") != expected):
++                raise ValueError("Bounded window differs from the locked healthy MTP experiment")
++        if (receipt["horizon"] != self.horizon or receipt["gate_reference_sha256"] != self.reference_sha
++                or self.reference["parent_sha256"] != tc.SHORT_PARENT_SHA
++                or self.reference["panel_sha256"] != fs.PANEL_SHA
++                or self.reference["split"] != fs.GATE_SPLIT or meta["bos_token_id"] != fs.BOS
++                or self.reference["corpus_manifest_sha256"] != sha256_file(data/tc.MANIFEST)
++                or self.reference["grid_ce"] != {str(k):v for k,v in fs.REFERENCE_GRID.items()}
++                or not math.isfinite(self.reference["panel_ce"])):
++            raise ValueError("Horizon, corpus or reference differs from the preflight lock")
++        self.preflight_sha = sha256_file(out / "preflight.json")
++        self.rates = receipt["steady_seconds"]
++        self.journal = (out/"segments"/meter.segment/"training-exposures.tsv").open("x", buffering=1)
++        self.update = 0
++        self.second = self.third = 0
++        self.gate_stop = False
++        self.prior5750 = None
++        self.window_first = None
++
++    def begin(self, n, counts):
++        a,b = counts
++        self.journal.write(f"issue\t{self.update}\t{n}\t{a}\t{b}\n")
++        self.second += a
++        self.third += b
++
++    def complete(self):
++        self.journal.write(f"done\t{self.update}\n")
++
++    def state(self):
++        state = dict(second=self.second, third=self.third, frozen5750=self.prior5750,
++                     gate_reference_sha256=self.reference_sha, gate_stop=self.gate_stop)
++        if self.accelerated:
++            state.update(consecutive_clips=self.consecutive_clips, peak_clips=self.peak_clips,
++                         gate_warnings=self.gate_warnings, preflight_sha256=self.preflight_sha)
++        if self.paired:
++            state["window_ce4000"] = self.window_first
++        return state
++
++    def restore(self, state):
++        if state["gate_reference_sha256"] != self.reference_sha:
++            raise ValueError("Changed evidence gate on resume")
++        if state["gate_stop"]:
++            raise ValueError("This checkpoint stopped at the autonomous learning decision")
++        self.second, self.third = state["second"], state["third"]
++        self.prior5750 = state["frozen5750"]
++        self.window_first = state.get("window_ce4000")
++        if self.accelerated:
++            if state.get("preflight_sha256") != self.preflight_sha:
++                raise ValueError("Accelerator preflight changed across resume")
++            self.consecutive_clips = state["consecutive_clips"]
++            self.peak_clips = state["peak_clips"]
++            self.gate_warnings = state["gate_warnings"]
++
++    def record_clip(self, step, norm):
++        self.consecutive_clips = self.consecutive_clips + 1 if step >= 3000 and norm > 1. else 0
++        self.peak_clips = max(self.peak_clips, self.consecutive_clips)
++
++    @contextmanager
++    def health_probe(self, model):
++        """Observe the first ordinary validation batch, without another forward."""
++        import torch
++        values = {}
++        def projection(module, args, output):
++            if "projection_rms" not in values:
++                values["projection_rms"] = output.float().square().mean(-1).sqrt().median()
++        def features(module, args):
++            if "feature_share" not in values:
++                power = args[0].float().square().sum((0, 1))
++                values["feature_share"] = power.max() / power.sum().clamp_min(1.e-30)
++        last = model.blocks[-1]
++        hooks = [last.ple.out_proj.register_forward_hook(projection),
++                 last.mlp.fc2.register_forward_pre_hook(features)]
++        try:
++            yield
++        finally:
++            for hook in hooks:
++                hook.remove()
++        with torch.no_grad():
++            gates = torch.stack([b.ple.gate.weight.norm() for b in model.blocks])
++            ratios = gates[-3:] / gates.quantile(.5).clamp_min(1.e-30)
++            rows = last.mlp.fc1.weight.norm(dim=1)
++            values["max_row_ratio"] = rows.max() / rows.square().mean().sqrt().clamp_min(1.e-30)
++            self.health = {k: float(v) for k,v in values.items()}
++            self.health["late_gate_ratios"] = ratios.tolist()
++
++    def unhealthy(self, done):
++        ratios = self.health["late_gate_ratios"]
++        # Healthy late projection medians were 14–27, the damaged update
++        # 3000 exceeded 490. Require persistence across evaluations.
++        warning = done >= 3000 and (max(ratios) > 1.5 or self.health.get("projection_rms", 0.) > 128.)
++        self.gate_warnings = self.gate_warnings + 1 if warning else 0
++        stop = (self.gate_warnings >= 2 or self.peak_clips >= 10 or
++                (done >= 3000 and self.health["feature_share"] > .5))
++        self.meter.emit("accelerator_health", step=done, longest_clipping_run=self.peak_clips,
++                        repeated_gate_warnings=self.gate_warnings, stop=stop, **self.health)
++        self.peak_clips = self.consecutive_clips
++        return stop
++
++    def gate(self, done, val_loss, model, device, dtype):
++        if not self.candidate:
++            return False
++        if self.accelerated and self.unhealthy(done):
++            self.health_stop = True
++            self.gate_stop = True
++            return True
++        if self.paired and done == 4000:
++            self.window_first = val_loss
++        if self.paired and done == 4250:
++            if self.window_first is None:
++                raise ValueError("Missing frozen update-4000 validation for the paired window")
++            decision = window_result(self.window_first, val_loss)
++            self.meter.emit("range_window_decision", step=done, **decision)
++            self.gate_stop = not decision["passes_ce_gate"]
++            return self.gate_stop
++        if done == 5750:
++            self.prior5750 = val_loss
++        if done != 6000:
++            return False
++        if self.prior5750 is None:
++            raise ValueError("Missing scheduled update-5750 comparator")
++        import time
++        start = time.perf_counter()
++        ce = fs.panel_ce(model, self.data, self.reference["offsets"], device, dtype)
++        ref = self.reference["panel_ce"]
++        stop = fs.learning_futile(self.prior5750,val_loss,ce,ref)
++        self.gate_stop = stop
++        self.meter.emit("learning_decision",step=done, frozen5750=self.prior5750, frozen6000=val_loss,
++                        reference_frozen=fs.REFERENCE_GRID,panel_ce=ce,reference_panel_ce=ref,
++                        comparison_seconds=time.perf_counter()-start, panel_rows=256,stop=stop,
++                        reference_sha256=self.reference_sha)
++        return stop
+diff --git b/future_supervision.py b/future_supervision.py
+new file mode 100644
+index 0000000..113392f
+--- /dev/null
++++ b/future_supervision.py
+@@ -0,0 +1,154 @@
++"""Early, single-head multi-token supervision for the unchanged dense MiniPLE."""
++import json
++import math
++
++import numpy as np
++import torch
++import torch.nn.functional as F
++
++from model import MiniPLE
++from validation_reference import sha256_file
++from track_c import FUTURE_LIMIT_SECONDS as LIMIT_SECONDS
++
++BOS = 32759
++REFERENCE_END_CE = 3.101557359099388
++REFERENCE_GRID = {5750: 3.340187929570675, 6000: 3.3301670402288437}
++PANEL_SHA = "639f4b60cb3c390bab46eb276a87a166e4c5fa6d50558ca1825c18aaaa698d79"
++GATE_SPLIT = "confirm_geometry"
++
++
++def future_weights(update):
++    """One-based update; endpoints of both linear ramps are inclusive."""
++    if update < 1:
++        raise ValueError("update must be positive")
++    if update <= 1500:
++        return 0.5, 0.25 * (1500 - update) / 1499
++    return 0.5 * max(0, 3000 - update) / 1499, 0.0
++
++
++def coefficients(targets, second, third):
++    """targets are ordinary global shifted labels with their original [B,T] rows."""
++    b, t = targets.shape
++    valid = targets != BOS
++    # y[-1] is the first raw token beyond the input row. Its ordinary NTP
++    # label stays intact; earlier positions never borrow it as an auxiliary.
++    valid[:, -1] = False
++    pair = valid[:, :-1] & valid[:, 1:]
++    triple = pair[:, :-1] & valid[:, 2:]
++    weights = np.zeros((2, b, t), dtype=np.float32)
++    weights[0, :, :-1] = second * pair
++    weights[1, :, :-2] = third * triple
++    weights /= 1.0 + weights.sum(axis=0)
++    return weights, (int(pair.sum()) if second else 0, int(triple.sum()) if third else 0)
++
++
++def to_device(array, device):
++    value = torch.from_numpy(array)
++    if device.type == "cuda":
++        return value.pin_memory().to(device, non_blocking=True)
++    return value.to(device)
++
++
++def sparse_correction(hidden, weight, target_ids, alpha):
++    """One lookup per label. Move horizon coefficients onto the label's own row.
++
++    Each term is alpha[k,t] * h[t]·(W[y[t]] - W[y[t+k]]).
++    input and weight derivatives include all shifts and repeated occurrences.
++    """
++    dtype = torch.float64 if hidden.dtype == torch.float64 else torch.float32
++    h = hidden.to(dtype)
++    words = F.embedding(target_ids.reshape(hidden.shape[:2]), weight.to(dtype))
++    a2, a3 = alpha.to(dtype).unsqueeze(-1).unbind(0)
++    from_two = F.pad((h * a2)[:, :-1], (0, 0, 1, 0))
++    # pad then slice also supports a single-position row
++    from_three = F.pad(h * a3, (0, 0, 2, 0))[:, :h.size(1)]
++    credit = h * (a2 + a3) - from_two - from_three
++    return (credit * words).sum() / target_ids.numel()
++
++
++class FutureSupervisionModel(MiniPLE):
++    """Identical parameters, checkpoint keys and inference. Extra argument is training only."""
++
++    def forward(self, input_ids, targets=None, return_logits=False, sampled_candidates=None,
++                sampled_targets=None, future_coefficients=None):
++        if future_coefficients is None:
++            return super().forward(input_ids, targets, return_logits, sampled_candidates, sampled_targets)
++        if targets is None or not self.training:
++            raise ValueError("Future labels are only used during supervised training")
++        hidden = self._decoder(input_ids)
++        weights = self.token_embedding.weight
++        labels = targets
++        if sampled_candidates is not None:
++            if sampled_targets is None:
++                raise ValueError("Missing sampled label positions")
++            weights = weights.index_select(0, sampled_candidates)
++            if hidden.dtype in (torch.bfloat16, torch.float16):
++                weights = weights.to(hidden.dtype)
++            labels = sampled_targets
++        hard = self._linear_ce(hidden.reshape(-1, hidden.size(-1)), labels.reshape(-1), weight=weights)
++        # Match the head's autocast weights before accumulating the sparse dots in FP32.
++        correction = sparse_correction(hidden, weights.to(hidden.dtype), labels, future_coefficients)
++        loss = hard + correction
++        if return_logits:
++            return {"loss": loss, "logits": F.linear(hidden, self.token_embedding.weight)}
++        return loss, hard.detach()
++
++
++def sampled_batch(model, loader, builder, requested, device, dtype, weights, record=None):
++    """One ordinary loader advance and one unchanged candidate sweep for every microbatch."""
++    x, y, cpu_y = loader.next_batch(return_cpu_targets=True)
++    ids, positions, width = builder.build(requested, cpu_y)
++    kwargs = {}
++    if ids is not None:
++        kwargs.update(sampled_candidates=to_device(ids, device),
++                      sampled_targets=to_device(positions, device))
++    counts = (0, 0)
++    if any(weights):
++        array, counts = coefficients(cpu_y.reshape(y.shape), *weights)
++        kwargs["future_coefficients"] = to_device(array, device)
++    if record is not None:
++        record(x.numel(), counts)
++    from train import autocast_context
++    with autocast_context(device, dtype):
++        result = model(x, y, **kwargs)
++    loss, hard = result if any(weights) else (result, result.detach())
++    return loss, width, counts, x.numel(), hard
++
++
++def panel_offsets(path, data):
++    if sha256_file(path) != PANEL_SHA:
++        raise ValueError("Gate panel file differs from the preselected archive")
++    panel = json.loads(path.read_text())
++    split = panel["splits"][GATE_SPLIT]
++    offsets = split["offsets"]
++    if (panel["manifest_sha256"] != sha256_file(data / "track_c_manifest.json")
++            or split["source"] != "val_l2.bin" or len(set(offsets)) != 256
++            or min(offsets) < 128 * 2048):
++        raise ValueError("Gate panel does not match the corpus or frozen exclusion")
++    return offsets
++
++
++@torch.no_grad()
++def panel_ce(model, data, offsets, device, dtype):
++    from train import autocast_context
++    tokens = np.memmap(data / "val_l2.bin", mode="r", dtype=np.uint16)
++    was_training = model.training
++    losses = []
++    model.eval()
++    try:
++        for i in range(0, len(offsets), 20):
++            rows = offsets[i:i+20]
++            block = np.stack([tokens[o:o+2049] for o in rows]).astype(np.int64)
++            ids = to_device(block, device)
++            with autocast_context(device, dtype):
++                loss = model(ids[:, :-1].contiguous(), ids[:, 1:].contiguous())
++            losses.append((len(rows), float(loss)))
++    finally:
++        model.train(was_training)
++    return sum(n * v for n, v in losses) / len(offsets)
++
++
++def learning_futile(ce5750, ce6000, panel, reference_panel):
++    if not all(map(math.isfinite, (ce5750, ce6000, panel, reference_panel))):
++        raise ValueError("Nonfinite evidence for the 6,000-update gate")
++    return ce5750 > REFERENCE_GRID[5750] and ce6000 > REFERENCE_GRID[6000] and panel >= reference_panel
+diff --git a/model.py b/model.py
+index 4e1fcc0..763868f 100644
+--- a/model.py
++++ b/model.py
+@@ -169,7 +169,7 @@ class GQAAttention(nn.Module):
+                 and x.dtype in {torch.float16, torch.bfloat16})
+ 
+     def forward(self, x: torch.Tensor, local_mask: Optional[torch.Tensor],
+-                kv_cache=None, cache_lengths=None) -> torch.Tensor:
++                kv_cache=None, cache_lengths=None, use_flash_rowsum=False) -> torch.Tensor:
+         b, t, _ = x.shape
+         h = self.norm(x)
+ 
+@@ -202,7 +202,8 @@ class GQAAttention(nn.Module):
+             # FlashAttention supports GQA without physically duplicating K/V heads.
+             window = (self.cfg.local_window - 1, 0) if self.is_local else (-1, -1)
+             dropout_p = self.cfg.dropout if self.training else 0.0
+-            out = flash_attention_with_sink(q, k, v, self.sink_logits, dropout_p, window[0])
++            out = flash_attention_with_sink(q, k, v, self.sink_logits, dropout_p, window[0],
++                                            use_flash_rowsum)
+             out = out.reshape(b, t, self.q_width)
+         else:
+             # Portable SDPA fallback. K/V expansion is less memory-efficient than the
+@@ -252,6 +253,17 @@ class PLEInjection(nn.Module):
+         update = self.out_proj(gate * ple)
+         return self.out_norm(update)
+ 
++    def range_safe_injection(self, x: torch.Tensor, ple: torch.Tensor) -> torch.Tensor:
++        # The unnormalized projection can exceed FP16 range even when the injection
++        # and loss are small. Its adjoint shrinks in inverse proportion to its RMS.
++        # Both narrow GEMMs need range in both directions. Keep the two RMS
++        # reductions, GELU and the product in FP32, with FP32 master parameters.
++        with torch.autocast(x.device.type, dtype=torch.bfloat16):
++            memory = self.ple_norm(ple.float())
++            gate = F.gelu(self.gate(x.to(torch.bfloat16)).float(), approximate="tanh")
++            update = self.out_proj(gate * memory)
++            return self.out_norm(update.float()).to(x.dtype)
++
+ 
+ class MiniPLEBlock(nn.Module):
+     def __init__(self, cfg: MiniPLEConfig, is_local: bool):
+@@ -259,6 +271,9 @@ class MiniPLEBlock(nn.Module):
+         self.attn = GQAAttention(cfg, is_local=is_local)
+         self.mlp = ReLU2MLP(cfg)
+         self.ple = PLEInjection(cfg)
++        self.range_scaled_training = False
++        self.packed_mlp = None
++        self.fast_mlp = False
+ 
+     def forward(
+         self,
+@@ -268,6 +283,21 @@ class MiniPLEBlock(nn.Module):
+         kv_cache=None,
+         cache_lengths=None,
+     ) -> torch.Tensor:
++        if self.range_scaled_training and self.training and torch.is_grad_enabled():
++            from range_mlp import range_scaled_mlp
++            from fused_norm import add_rms_norm
++            a = self.attn(x, local_mask, kv_cache, cache_lengths, use_flash_rowsum=True)
++            x, normed = add_rms_norm(x, a.to(x.dtype), self.mlp.norm.weight, self.mlp.norm.eps)
++            if self.fast_mlp:
++                from range_mlp import fast_mlp
++                update = fast_mlp(normed, self.mlp.fc1.weight, self.mlp.fc2.weight)
++            elif self.packed_mlp is None:
++                update = range_scaled_mlp(normed, self.mlp.fc1.weight, self.mlp.fc2.weight)
++            else:
++                from range_mlp import phased_mlp
++                update = phased_mlp(normed, self.mlp.fc1.weight, self.mlp.fc2.weight, self.packed_mlp)
++            x = x + update.to(x.dtype)
++            return x + self.ple.range_safe_injection(x, ple)
+         x = x + self.attn(x, local_mask, kv_cache, cache_lengths).to(x.dtype)
+         x = x + self.mlp(x).to(x.dtype)
+         x = x + self.ple(x, ple).to(x.dtype)
+diff --git a/muon.py b/muon.py
+index 732efd0..4b20a55 100644
+--- a/muon.py
++++ b/muon.py
+@@ -28,7 +28,12 @@ def orthogonalize(matrix: torch.Tensor, steps: int) -> torch.Tensor:
+     return x.mT if transpose else x
+ 
+ 
+-def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps):
++ROW_DECAY = 0.95
++ROW_EPS = 1e-10
++
++
++def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps,
++                  row_moments=None):
+     """One compiled region for momentum, batched NS, decay and weight updates.
+ 
+     Lists contain disjoint logical matrix views of a single shape. Parameters
+@@ -39,8 +44,26 @@ def update_bucket(weights, gradients, buffers, lr, beta, weight_decay, ns_steps)
+     updates = orthogonalize(directions, ns_steps)
+     scale = 0.2 * math.sqrt(max(weights[0].shape))
+     torch._foreach_mul_(weights, 1.0 - lr * weight_decay)
+-    deltas = updates.float() * (-lr * scale)
++    step_scale = -lr * scale
++    update_fp32 = updates.float()
++    if row_moments is not None:
++        # NS has restored [matrix, output neuron, input feature] orientation.
++        if updates.dtype == torch.bfloat16:
++            # Fused Inductor pointwise reductions can elide the final BF16
++            # rounding. Expand its exact high 16 bits for both moment and delta.
++            bits = updates.view(torch.int16).to(torch.int32)
++            update_fp32 = (bits << 16).view(torch.float32)
++        energy = update_fp32.square().mean(dim=-1, keepdim=True)
++        moments = torch.stack(row_moments).lerp(energy, 1.0 - ROW_DECAY)
++        torch._foreach_copy_(row_moments, list(moments.unbind(0)))
++        gain = (moments.sqrt() + ROW_EPS).reciprocal()
++        normalized_energy = (energy * gain.square()).sum(dim=1, keepdim=True)
++        denominator = torch.where(normalized_energy == 0, 1.0, normalized_energy)
++        correction = (energy.sum(dim=1, keepdim=True) / denominator).sqrt()
++        step_scale = (gain * correction) * step_scale
++    deltas = update_fp32 * step_scale
+     torch._foreach_add_(weights, list(deltas.unbind(0)))
++    # Directional RMS is invariant under the per-matrix correction.
+     return updates
+ 
+ 
+@@ -50,7 +73,7 @@ class MuonAdamW(torch.optim.Optimizer):
+     def __init__(self, model: nn.Module, *, lr: float, muon_lr: float,
+                  weight_decay: float, betas: tuple[float, float],
+                  momentum: float = 0.95, ns_steps: int = 5,
+-                 compile_ns: bool = False):
++                 compile_ns: bool = False, normuon: bool = False):
+         if lr <= 0 or muon_lr <= 0 or weight_decay < 0:
+             raise ValueError("Learning rates must be positive and weight decay nonnegative")
+         if not 0 <= momentum < 1 or ns_steps < 1:
+@@ -101,6 +124,10 @@ class MuonAdamW(torch.optim.Optimizer):
+                  initial_lr=lr, weight_decay=0.0, betas=betas, eps=1e-8,
+                  kind="adamw"),
+         ]
++        self.normuon = normuon
++        if normuon:
++            groups[0].update(row_axis="output", row_decay=ROW_DECAY, row_eps=ROW_EPS,
++                             row_rule="post_ns_eps_outside_sqrt_preserve_frobenius")
+         super().__init__(groups, {})
+         self._init_adamw()
+         self._update_bucket = (
+@@ -148,6 +175,8 @@ class MuonAdamW(torch.optim.Optimizer):
+             state = self.state[p]
+             if not state:
+                 state["momentum_buffer"] = torch.zeros_like(p)
++                if self.normuon:
++                    state["row_second_moment"] = p.new_zeros((p.shape[0], 1))
+         for bucket in self._buckets:
+             active = [(p, start, rows) for p, start, rows in bucket if p.grad is not None]
+             if not active:
+@@ -159,8 +188,10 @@ class MuonAdamW(torch.optim.Optimizer):
+             # Optional unused parameters must not create new compiled list-length
+             # specializations or receive momentum/weight-decay updates.
+             kernel = self._update_bucket if len(active) == len(bucket) else update_bucket
++            row_moments = ([self.state[p]["row_second_moment"].narrow(0, start, rows)
++                            for p, start, rows in active] if self.normuon else None)
+             updates = kernel(weights, gradients, buffers, self._lr,
+-                             group["momentum"], group["weight_decay"], group["ns_steps"])
++                             group["momentum"], group["weight_decay"], group["ns_steps"], row_moments)
+             if self.record_diagnostics:
+                 scale = 0.2 * math.sqrt(max(weights[0].shape))
+                 update_squares.append(updates.float().square().sum() * scale**2)
+@@ -182,24 +213,35 @@ class MuonAdamW(torch.optim.Optimizer):
+ 
+     def state_dict(self):
+         state = super().state_dict()
+-        state["muon_version"] = 1
++        state["muon_version"] = 2 if self.normuon else 1
+         state["muon_execution"] = "batched_shape_v2"
+         state["adamw"] = self.adamw.state_dict()
+         return state
+ 
+     def load_state_dict(self, state_dict):
+-        if state_dict.get("muon_version") != 1 or "adamw" not in state_dict:
+-            raise ValueError("Expected a MuonAdamW v1 checkpoint")
++        version = 2 if self.normuon else 1
++        if state_dict.get("muon_version") != version or "adamw" not in state_dict:
++            raise ValueError(f"Expected a MuonAdamW v{version} checkpoint")
+         groups = state_dict["param_groups"]
+         if len(groups) != len(self.param_groups):
+             raise ValueError("Muon checkpoint parameter-group mismatch")
+         keys = ("kind", "param_names", "shapes", "splits", "initial_lr", "weight_decay",
+                 "momentum", "ns_steps", "nesterov", "scaling", "betas", "eps",
+-                "ns_coefficients", "ns_eps")
++                "ns_coefficients", "ns_eps", "row_axis", "row_decay", "row_eps", "row_rule")
+         for saved, current in zip(groups, self.param_groups):
+             for key in keys:
+                 if saved.get(key) != current.get(key):
+                     raise ValueError(f"Muon checkpoint mismatch for {key}")
++        if self.normuon:
++            for index, shape in zip(groups[0]["params"], groups[0]["shapes"], strict=True):
++                if index not in state_dict["state"]:  # Never received a gradient.
++                    continue
++                entry = state_dict["state"][index]
++                for key, expected in (("momentum_buffer", shape), ("row_second_moment", (shape[0], 1))):
++                    value = entry.get(key)
++                    if (not isinstance(value, torch.Tensor) or value.dtype != torch.float32
++                            or list(value.shape) != list(expected)):
++                        raise ValueError(f"Invalid NorMuon checkpoint {key} for parameter {index}")
+         aux = state_dict["adamw"]
+         if len(aux["param_groups"]) != 1:
+             raise ValueError("Auxiliary AdamW checkpoint group mismatch")
+diff --git b/range_execution.py b/range_execution.py
+new file mode 100644
+index 0000000..8045c14
+--- /dev/null
++++ b/range_execution.py
+@@ -0,0 +1,241 @@
++"""Single-decoder execution and shared BF16 multi-target head on the RTX 3090."""
++from contextlib import contextmanager
++
++import torch
++
++try:
++    import triton
++    import triton.language as tl
++except ImportError:
++    triton = tl = None
++
++
++# Four mean losses enter the decoder at gain 16,384. Keep that scale
++# fixed across resumes. A nonfinite norm is rejected before either optimizer.
++BACKWARD_SCALE = 65536.
++
++
++def make_scaler(device_type, dtype, profile):
++    if profile == "fp16":
++        return torch.amp.GradScaler(device_type, init_scale=BACKWARD_SCALE, growth_interval=2**30)
++    return torch.amp.GradScaler(device_type, enabled=dtype == torch.float16)
++
++
++@contextmanager
++def decoder_math():
++    """Limit fast FP16 accumulation to training, away from validation and NorMuon."""
++    from torch._inductor import config
++    matmul = torch.backends.cuda.matmul
++    previous = (matmul.allow_fp16_accumulation, matmul.allow_fp16_reduced_precision_reduction,
++                matmul.allow_bf16_reduced_precision_reduction)
++    try:
++        matmul.allow_fp16_accumulation = True
++        matmul.allow_fp16_reduced_precision_reduction = False
++        matmul.allow_bf16_reduced_precision_reduction = False
++        with config.patch(max_autotune_gemm_backends="ATEN"):
++            yield
++    finally:
++        (matmul.allow_fp16_accumulation, matmul.allow_fp16_reduced_precision_reduction,
++         matmul.allow_bf16_reduced_precision_reduction) = previous
++
++
++if triton is not None:
++    @triton.jit
++    def _target_ce(logits, labels, alpha, loss, hard, start, n, width: tl.constexpr,
++                   seq: tl.constexpr, SOFT: tl.constexpr, BLOCK: tl.constexpr):
++        local = tl.program_id(0)
++        row = start + local
++        col = tl.arange(0, BLOCK)
++        base = logits + local * width
++        z = tl.load(base + col, mask=col < width, other=-float("inf")).to(tl.float32)
++        y = tl.load(labels + row)
++        zy = tl.load(base + y).to(tl.float32)
++        m = tl.max(z, 0)
++        ez = tl.exp(z - m)
++        denom = tl.sum(ez, 0)
++        native = (m - zy) + tl.log(denom)
++        q = (col == y).to(tl.float32)
++        total = native
++        if SOFT:
++            # Masks/normalized weights were constructed from GLOBAL labels before vocabulary remapping.
++            # Clamp suffix addresses to this row even when their weight is zero.
++            last = row - row % seq + seq - 1
++            y2 = tl.load(labels + tl.minimum(row + 1, last))
++            y3 = tl.load(labels + tl.minimum(row + 2, last))
++            a2 = tl.load(alpha + row)
++            a3 = tl.load(alpha + n + row)
++            z2 = tl.load(base + y2).to(tl.float32)
++            z3 = tl.load(base + y3).to(tl.float32)
++            total += a2 * (zy - z2) + a3 * (zy - z3)
++            q = (1. - a2 - a3) * q + a2 * (col == y2) + a3 * (col == y3)
++        tl.store(hard + row, native)
++        tl.store(loss + row, total)
++        tl.store(base + col, (ez / denom - q) / n, mask=col < width)
++
++
++def _cpu_chunk(logits, labels, alpha, losses, hard, start, seq):
++    """Portable implementation of the same BF16 gradient staging and global row indexing."""
++    z = logits.float()
++    row = torch.arange(start, start + len(z), device=z.device)
++    y = labels[row, None]
++    zy = z.gather(1, y).squeeze(1)
++    native = z.logsumexp(1) - zy
++    target_loss = native
++    gradient = z.softmax(1)
++    gradient.scatter_add_(1, y, -torch.ones_like(zy[:, None]))
++    if alpha is not None:
++        row_end = row - row % seq + seq - 1
++        for offset, coefficients in enumerate(alpha.view(2, -1), start=1):
++            future_y = labels[torch.minimum(row + offset, row_end), None]
++            mass = coefficients[row]
++            target_loss = target_loss + mass * (zy - z.gather(1, future_y).squeeze(1))
++            gradient.scatter_add_(1, y, mass[:, None])
++            gradient.scatter_add_(1, future_y, -mass[:, None])
++    hard[start:start + len(z)].copy_(native)
++    losses[start:start + len(z)].copy_(target_loss)
++    logits.copy_(gradient / labels.numel())
++
++
++class _TiedCE(torch.autograd.Function):
++    """Accumulate the two adjoints from one distribution over the original per-microbatch vocabulary."""
++    @staticmethod
++    def forward(ctx, hidden, weight, labels, alpha):
++        batch, seq, dim = hidden.shape
++        n = batch * seq
++        width = weight.size(0)
++        if hidden.dtype != torch.bfloat16 or weight.dtype != torch.float32:
++            raise ValueError("The head requires BF16 activations and FP32 master weights")
++        if labels.shape not in ((n,), (batch, seq)) or (alpha is not None and alpha.shape != (2, batch, seq)):
++            raise ValueError("Labels and future coefficients must match the decoder rows")
++        hw = hidden.reshape(n, dim).contiguous()
++        target = labels.reshape(-1).contiguous()
++        if alpha is not None:
++            alpha = alpha.contiguous()
++        words = weight.bfloat16()
++        nchunks = (width + 8 * dim - 1) // (8 * dim)
++        rows_per_chunk = (n + nchunks - 1) // nchunks
++        chunk = min(n, 1 << (rows_per_chunk - 1).bit_length())
++        work = hidden.new_empty((chunk, width))
++        losses = weight.new_empty(n)
++        hard = torch.empty_like(losses)
++        dh = torch.empty_like(hw)
++        dw = torch.zeros_like(weight)
++        for start in range(0, n, chunk):
++            end = min(start + chunk, n)
++            h = hw[start:end]
++            z = work[:end - start]
++            torch.mm(h, words.T, out=z)
++            if hidden.is_cuda:
++                _target_ce[(end-start,)](z, target, alpha if alpha is not None else target,
++                                         losses, hard, start, n, width, seq, alpha is not None,
++                                         triton.next_power_of_2(width), num_warps=32)
++                torch.addmm(dw, z.T, h, out_dtype=torch.float32, out=dw)
++            else:
++                _cpu_chunk(z, target, alpha, losses, hard, start, seq)
++                dw.addmm_(z.float().T, h.float())
++            torch.mm(z, words, out=dh[start:end])
++        ctx.save_for_backward(dh.reshape_as(hidden), dw)
++        native = hard.mean()
++        ctx.mark_non_differentiable(native)
++        return losses.mean(), native
++
++    @staticmethod
++    def backward(ctx, upstream, _unused):
++        dh, dw = ctx.saved_tensors
++        return dh * upstream, dw * upstream, None, None
++
++
++def tied_loss(hidden, weight, labels, alpha=None):
++    # The caller may be inside the ordinary training autocast region. Mixed
++    # FP32-output cuBLAS accumulations must run under their own dtype policy.
++    with torch.autocast(hidden.device.type, enabled=False):
++        if not hidden.is_cuda:
++            return _TiedCE.apply(hidden, weight, labels, alpha)
++        matmul = torch.backends.cuda.matmul
++        previous = matmul.allow_fp16_accumulation
++        try:
++            matmul.allow_fp16_accumulation = False
++            return _TiedCE.apply(hidden, weight, labels, alpha)
++        finally:
++            matmul.allow_fp16_accumulation = previous
++
++
++class RangeScaledTrainingModel:
++    """Compile the decoder independently of vocabulary width and target schedule."""
++    def __init__(self, raw, mode, profile="wide"):
++        from range_mlp import pack_layer
++        if profile not in ("wide", "phased", "continuous", "fp16"):
++            raise ValueError(f"Unknown accelerator: {profile}")
++        self.pack = self.versions = None
++        self.full = False
++        self.exact = None
++        self.fast = profile == "fp16"
++        if profile == "phased":
++            # Use the original training compiler and Liger head in cooldown.
++            # No accelerator math flags or packed operands cross this boundary.
++            self.exact = torch.compile(raw, mode=mode, dynamic=False) if mode is not None else raw
++        if profile in ("phased", "continuous"):
++            self.pack = (torch.compile(pack_layer, fullgraph=True, dynamic=False)
++                         if mode is not None else pack_layer)
++        self.raw = raw
++        device_type = raw.token_embedding.weight.device.type
++        if device_type == "cuda" and (triton is None or raw.cfg.attn_backend != "flash"):
++            raise ValueError("The CUDA range-scaled decoder requires Triton and FlashAttention")
++        for block in raw.blocks:
++            block.range_scaled_training = True
++            block.packed_mlp = None
++            block.fast_mlp = self.fast
++
++        dtype = torch.float16 if self.fast else torch.bfloat16
++
++        def decode(tokens):
++            with torch.autocast(device_type, dtype=dtype):
++                return raw._decoder(tokens)
++
++        self.decoder = (torch.compile(decode, mode=mode, dynamic=False, fullgraph=True)
++                        if mode is not None else decode)
++
++    def _weight_versions(self):
++        return tuple(p._version for block in self.raw.blocks for p in block.mlp.parameters())
++
++    @torch.no_grad()
++    def prepare_update(self, *, full):
++        # These are detached compute operands, never registered parameters or
++        # checkpoint state. The custom adjoint returns gradients to the masters.
++        if self.pack is not None:
++            self.full = full = full and self.exact is not None
++            for block in self.raw.blocks:
++                block.range_scaled_training = not full
++                if full:
++                    block.packed_mlp = None
++                    continue
++                m = block.mlp
++                # Materialize the parent's BF16 matrices once. Inductor may
++                # otherwise elide an adjacent FP32 -> BF16 -> FP32 cast.
++                block.packed_mlp = self.pack(m.fc1.weight.bfloat16(), m.fc2.weight.bfloat16(), m.norm.weight)
++            self.versions = None if full else self._weight_versions()
++
++    def __call__(self, input_ids, targets, sampled_candidates=None, sampled_targets=None,
++                 future_coefficients=None):
++        if not self.raw.training or not torch.is_grad_enabled():
++            raise ValueError("Use the raw model for evaluation or inference")
++        if self.full:
++            if sampled_candidates is not None or sampled_targets is not None or future_coefficients is not None:
++                raise ValueError("Cooldown requires ordinary full-vocabulary targets")
++            return self.exact(input_ids, targets)
++        if self.pack is not None and self.versions != self._weight_versions():
++            raise RuntimeError("Missing or stale MLP coordinates. Call prepare_update() first")
++        # AOT must enter outside autocast so the MLP's FP16-local and BF16-wide
++        # operations retain their declared backward dtypes.
++        with torch.autocast(input_ids.device.type, enabled=False):
++            # Keep dH wide until the scaled upstream multiplier is applied.
++            # The cast back to the FP16 decoder belongs *after* that gain.
++            hidden = self.decoder(input_ids).bfloat16()
++        weights = self.raw.token_embedding.weight
++        if sampled_candidates is not None:
++            if sampled_targets is None:
++                raise ValueError("Sampled vocabulary requires remapped targets")
++            weights = weights.index_select(0, sampled_candidates)
++            targets = sampled_targets
++        loss, hard = tied_loss(hidden, weights, targets, future_coefficients)
++        return loss if future_coefficients is None else (loss, hard)
+diff --git b/range_mlp.py b/range_mlp.py
+new file mode 100644
+index 0000000..39d4d07
+--- /dev/null
++++ b/range_mlp.py
+@@ -0,0 +1,366 @@
++"""Bias-free ReLU-squared MLP with local scaling or a protected FP16 decoder.
++
++The fused GEMM epilogues are adapted from Federico's M1, revision 71b8f19.
++The production layer carries BF16 activations and FP32 master gradients.
++"""
++from __future__ import annotations
++
++import torch
++import torch.nn.functional as F
++
++def relu2_grad_reference(dy, w2, h):
++    da = dy @ w2
++    return torch.where(h <= 0, 0.0, da * (2 * h))
++
++
++try:
++    import triton
++    import triton.language as tl
++except ImportError:  # CPU-only environments: the reference fallback is used
++    triton = None
++    tl = None
++
++KERNEL_DTYPES = (torch.float16, torch.bfloat16)
++
++
++def fc1_relu2_reference(x: torch.Tensor, w1: torch.Tensor):
++    """``(h, relu(h)**2)`` for ``h = x @ w1.T`` with the reference ops."""
++    h = x @ w1.t()
++    return h, F.relu(h).square()
++
++
++def use_kernel(*tensors: torch.Tensor) -> bool:
++    first = tensors[0]
++    return (
++        triton is not None
++        and first.is_cuda
++        and first.dtype in KERNEL_DTYPES
++        and all(t.dtype == first.dtype for t in tensors)
++    )
++
++
++if triton is not None:
++
++    @triton.jit
++    def _relu2_gemm_kernel(
++        a_ptr,
++        b_ptr,
++        h_ptr,
++        out_ptr,
++        M,
++        N,
++        K,
++        stride_am,
++        stride_ak,
++        stride_bk,
++        stride_bn,
++        stride_cm,
++        stride_cn,
++        EVEN: tl.constexpr,
++        BACKWARD: tl.constexpr,
++        FP16_ACC: tl.constexpr,
++        SCALE_SQUARE: tl.constexpr,
++        BLOCK_M: tl.constexpr,
++        BLOCK_N: tl.constexpr,
++        BLOCK_K: tl.constexpr,
++        GROUP_M: tl.constexpr,
++    ):
++        """C = A[M, K] @ B[K, N] with a ReLU² epilogue.
++
++        Forward (BACKWARD=False): store h = C to h_ptr and relu(h)**2 to out_ptr.
++        Backward (BACKWARD=True): C is da; read h and store
++        where(h <= 0, 0, da * 2h) to out_ptr. h and out share the strides
++        (stride_cm, stride_cn).
++        """
++        # Grouped tile order: GROUP_M row blocks share the same B columns in L2.
++        pid = tl.program_id(0)
++        num_pid_m = tl.cdiv(M, BLOCK_M)
++        num_pid_n = tl.cdiv(N, BLOCK_N)
++        num_pid_in_group = GROUP_M * num_pid_n
++        group_id = pid // num_pid_in_group
++        first_pid_m = group_id * GROUP_M
++        group_size_m = min(num_pid_m - first_pid_m, GROUP_M)
++        pid_m = first_pid_m + ((pid % num_pid_in_group) % group_size_m)
++        pid_n = (pid % num_pid_in_group) // group_size_m
++
++        # Rows and columns past M and N wrap around for the loads (their
++        # results are never stored), so only K needs a load mask.
++        # Federico M1-E. All production shapes are aligned.
++        offs_am = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
++        offs_bn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
++        if not EVEN:
++            offs_am = offs_am % M
++            offs_bn = offs_bn % N
++        offs_k = tl.arange(0, BLOCK_K)
++        a_ptrs = a_ptr + offs_am[:, None] * stride_am + offs_k[None, :] * stride_ak
++        b_ptrs = b_ptr + offs_k[:, None] * stride_bk + offs_bn[None, :] * stride_bn
++        if FP16_ACC:
++            acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float16)
++        else:
++            acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
++        for k in range(tl.cdiv(K, BLOCK_K)):
++            if EVEN:
++                a = tl.load(a_ptrs)
++                b = tl.load(b_ptrs)
++            else:
++                k_left = K - k * BLOCK_K
++                a = tl.load(a_ptrs, mask=offs_k[None, :] < k_left, other=0.0)
++                b = tl.load(b_ptrs, mask=offs_k[:, None] < k_left, other=0.0)
++            if FP16_ACC:
++                acc = tl.dot(a, b, acc, out_dtype=tl.float16)
++            else:
++                acc = tl.dot(a, b, acc)
++            a_ptrs += BLOCK_K * stride_ak
++            b_ptrs += BLOCK_K * stride_bk
++
++        offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
++        offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
++        mask = None if EVEN else (offs_m[:, None] < M) & (offs_n[None, :] < N)
++        offsets = offs_m[:, None] * stride_cm + offs_n[None, :] * stride_cn
++        if BACKWARD:
++            h = tl.load(h_ptr + offsets, mask=mask).to(tl.float32)
++            # Round da like the reference GEMM output, then one rounding of da*2h.
++            da = acc.to(out_ptr.dtype.element_ty).to(tl.float32)
++            # threshold_backward: h <= 0 gives 0; NaN h keeps the (NaN) product.
++            dh = tl.where(h <= 0.0, 0.0, da * (2.0 * h))
++            dh_out = dh.to(out_ptr.dtype.element_ty)
++            tl.store(out_ptr + offsets, dh_out, mask=mask)
++        else:
++            h = acc.to(h_ptr.dtype.element_ty)  # the GEMM output rounding
++            hf = h.to(tl.float32)
++            relu = tl.where(hf < 0.0, 0.0, hf)  # keeps NaN, like torch.relu
++            tl.store(h_ptr + offsets, h, mask=mask)
++            square = relu * relu
++            if SCALE_SQUARE:
++                square *= 0.0625
++            a_out = square.to(out_ptr.dtype.element_ty)
++            tl.store(out_ptr + offsets, a_out, mask=mask)
++
++def _launch(a, b, b_strides, n, h, out, backward, kernel, scale_square=False):
++    """``C = a @ B`` into the ReLU² epilogue; ``B[k, n]`` is read at ``b_strides``."""
++    if h.stride() != out.stride():
++        raise ValueError("h and out must have the same strides")
++    m, k = a.shape
++
++    def grid(meta_args):
++        return (
++            triton.cdiv(m, meta_args["BLOCK_M"]) * triton.cdiv(n, meta_args["BLOCK_N"]),
++        )
++
++    kernel = _relu2_gemm_kernel if kernel is None else kernel
++    kernel[grid](
++        a, b, h, out, m, n, k,
++        a.stride(0), a.stride(1), b_strides[0], b_strides[1], out.stride(0), out.stride(1),
++        EVEN=m % 128 == 0 and n % 128 == 0 and k % 32 == 0,
++        BACKWARD=backward, SCALE_SQUARE=scale_square, FP16_ACC=a.dtype == torch.float16,
++        BLOCK_M=128, BLOCK_N=128, BLOCK_K=32, GROUP_M=8, num_warps=4, num_stages=4,
++    )  # fmt: skip
++
++
++def launch_fc1_relu2(x, w1, h, a, kernel=None, scale_square=False):
++    """Fill ``h`` and ``a`` [M, N] from 2-D ``x`` [M, K] and ``w1`` [N, K]."""
++    # B = w1.T: element (k, n) is w1[n, k].
++    strides = (w1.stride(1), w1.stride(0))
++    _launch(x, w1, strides, w1.shape[0], h, a, False, kernel, scale_square)
++    return h, a
++
++
++def launch_relu2_grad(dy, w2, h, out, kernel=None):
++    """Fill ``out`` [M, N] from 2-D ``dy`` [M, K], ``w2`` [K, N] and ``h`` [M, N]."""
++    strides = (w2.stride(0), w2.stride(1))
++    _launch(dy, w2, strides, w2.shape[1], h, out, True, kernel)
++    return out
++
++
++@torch.library.triton_op("miniple::fc1_relu2_fp16acc", mutates_args=())
++def fc1_relu2(x: torch.Tensor, w1: torch.Tensor, scale_square: bool = False) -> tuple[torch.Tensor, torch.Tensor]:
++    """``(h, relu(h)**2)`` for ``h = x @ w1.T``, from one GEMM (CUDA)."""
++    if not use_kernel(x, w1):
++        if scale_square:
++            h = x @ w1.T
++            return h, (h.float().relu().square() * .0625).to(h.dtype)
++        return fc1_relu2_reference(x, w1)
++    h = torch.empty((x.shape[0], w1.shape[0]), device=x.device, dtype=x.dtype)
++    a = torch.empty_like(h)
++    kernel = torch.library.wrap_triton(_relu2_gemm_kernel)
++    return launch_fc1_relu2(x, w1, h, a, kernel=kernel, scale_square=scale_square)
++
++
++@torch.library.triton_op("miniple::relu2_grad_fp16acc", mutates_args=())
++def relu2_grad(dy: torch.Tensor, w2: torch.Tensor, h: torch.Tensor) -> torch.Tensor:
++    """``where(h <= 0, 0, (dy @ w2) * 2h)`` with ``da`` kept on chip (CUDA)."""
++    if not use_kernel(dy, w2, h):
++        return relu2_grad_reference(dy, w2, h)
++    out = torch.empty((dy.shape[0], w2.shape[1]), device=dy.device, dtype=dy.dtype)
++    kernel = torch.library.wrap_triton(_relu2_gemm_kernel)
++    return launch_relu2_grad(dy, w2, h.contiguous(), out, kernel=kernel)
++
++
++def _exponent(peak: torch.Tensor, envelope_log2: int) -> torch.Tensor:
++    """Smallest e with peak <= 2**e * envelope. Zero gets the neutral exponent."""
++    mantissa, exponent = torch.frexp(peak)
++    return torch.where(peak == 0, 0, exponent - (mantissa == 0.5).int() - envelope_log2)
++
++
++def _shift(value: torch.Tensor, exponent: torch.Tensor) -> torch.Tensor:
++    # Construct two finite powers. Forming a scale squared first can overflow,
++    # even when the scaled answer is finite (or exactly zero). BF16 packing
++    # needs at most 136 bits of shift. Restored FP16 factors outside +/-252
++    # already over/underflow FP32 unless they are exactly zero.
++    first = exponent.clamp(-126, 126)
++    second = (exponent - first).clamp(-126, 126)
++    return (value.float() * torch.exp2(first.float())) * torch.exp2(second.float())
++
++
++def _pack_rows(value: torch.Tensor, envelope_log2: int = 2) -> tuple[torch.Tensor, torch.Tensor]:
++    exponent = _exponent(value.abs().amax(dim=1, keepdim=True).float(), envelope_log2)
++    return _shift(value, -exponent).half(), exponent
++
++
++def _pack_matrix(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
++    # The parent projects with BF16 weights. A common binary exponent keeps
++    # both the row and column norm reductions in range, even before packing.
++    w = weight.to(torch.bfloat16)
++    peak_exponent = _exponent(w.abs().amax().float(), 0)
++    unit = _shift(w, -peak_exponent)
++    magnitude = unit.abs()
++    bound = torch.maximum(magnitude.sum(0).amax(), magnitude.sum(1).amax())
++    exponent = _exponent(bound, 3)
++    return _shift(unit, -exponent).half(), peak_exponent + exponent
++
++
++@torch.library.custom_op("miniple::wide_weight_sum", mutates_args=())
++def wide_weight_sum(gradient: torch.Tensor, activation: torch.Tensor) -> torch.Tensor:
++    """Sum over tokens into FP32. Keep BF16 operands and FP32 output on CUDA."""
++    if gradient.is_cuda:
++        return torch.mm(gradient.T, activation, out_dtype=torch.float32)
++    return gradient.float().T @ activation.float()
++
++
++@wide_weight_sum.register_fake
++def _(gradient, activation):
++    # The pinned 2.8 meta_mm overload cannot trace out_dtype on its own.
++    return gradient.new_empty((gradient.size(1), activation.size(1)), dtype=torch.float32)
++
++
++class _RangeScaledMLP(torch.autograd.Function):
++    @staticmethod
++    def forward(ctx, x, w1, w2):
++        with torch.autocast(x.device.type, enabled=False):
++            x = x.bfloat16()
++            packed_x, ex = _pack_rows(x)
++            first_weight, e1 = _pack_matrix(w1)
++            second_weight, e2 = _pack_matrix(w2)
++            h, activation = fc1_relu2(packed_x, first_weight)
++            h_exponent = ex + e1
++            out = activation @ second_weight.T
++            # Reconstruct the deterministically rounded square from h in
++            # backward. Saving both large intermediate tensors costs 240 MiB
++            # per production block for a microbatch of 40,960 rows.
++            ctx.save_for_backward(x, first_weight, second_weight, h, h_exponent, e1, e2)
++            return _shift(out, 2 * h_exponent + e2).bfloat16()
++
++    @staticmethod
++    def backward(ctx, dy):
++        x, first_weight, second_weight, h, h_exponent, e1, e2 = ctx.saved_tensors
++        with torch.autocast(x.device.type, enabled=False):
++            dy = dy.bfloat16()
++            g, eg = _pack_rows(dy)
++            dh = relu2_grad(g, second_weight, h)
++            dh_exponent = eg + e2 + h_exponent
++            dx = _shift(dh @ first_weight, dh_exponent + e1).bfloat16()
++            activation = h.float().relu().square().half()
++            dw2 = wide_weight_sum(dy, _shift(activation, 2 * h_exponent).bfloat16())
++            dw1 = wide_weight_sum(_shift(dh, dh_exponent).bfloat16(), x)
++        return dx, dw1, dw2
++
++
++def range_scaled_mlp(x: torch.Tensor, w1: torch.Tensor, w2: torch.Tensor) -> torch.Tensor:
++    # Pass FP32 master weights into the custom Function. Casting outside would
++    # round each 40,960-term weight gradient before accumulation across micros.
++    y = _RangeScaledMLP.apply(x.reshape(-1, x.size(-1)), w1, w2)
++    return y.reshape_as(x)
++
++
++def pack_layer(w1, w2, gamma):
++    """Reusable detached coordinates. The optimizer still owns the original FP32 inputs."""
++    w1, w2 = w1.bfloat16().float(), w2.bfloat16().float()
++    # RMSNorm bounds each row before rounding. Reserve 2% for BF16 rounding.
++    ex = _exponent(gamma.abs().amax() * (1.02 * gamma.numel()**.5), 1)
++    # Normalize first, so even the squared norm cannot overflow.
++    e1 = _exponent(w1.abs().amax(), 0)
++    a = _shift(w1, -e1)
++    ea = torch.maximum(_exponent(a.square().sum(1).amax().sqrt(), 2),
++                       _exponent(a.abs().sum(0).amax(), 8))
++    e2 = _exponent(w2.abs().amax(), 0)
++    b = _shift(w2, -e2)
++    eb = torch.maximum(_exponent(b.abs().sum(0).amax(), 2),
++                       _exponent(b.abs().sum(1).amax(), 8))
++    return _shift(a, -ea).half(), _shift(b, -eb).half(), ex, e1 + ea, e2 + eb
++
++
++class _PhasedMLP(torch.autograd.Function):
++    """Local scaled products in the sampled phase. All long weight sums stay wide."""
++    @staticmethod
++    def forward(ctx, x, master1, master2, a, b, ex, e1, e2):
++        with torch.autocast(x.device.type, enabled=False):
++            xp = _shift(x.bfloat16(), -ex).half().contiguous()
++            h, u = fc1_relu2(xp, a)
++            ctx.save_for_backward(xp, a, b, h, ex, e1, e2)
++            return _shift(u @ b.T, 2 * (ex + e1) + e2).bfloat16()
++
++    @staticmethod
++    def backward(ctx, dy):
++        x, a, b, h, ex, e1, e2 = ctx.saved_tensors
++        with torch.autocast(x.device.type, enabled=False):
++            # In exact arithmetic |h| <= 2*4, |g @ b| <= 4, |d| <= 64.
++            # Both d @ a and relu(h)^2 @ b.T have bound 64*256.
++            # Each token gets its own gradient exponent, even at tiny norms.
++            dy = dy.bfloat16()
++            g, eg = _pack_rows(dy, 0)
++            d = relu2_grad(g, b, h)
++            dx = _shift(d @ a, eg + e2 + ex + 2 * e1).bfloat16()
++            # Accumulate 40,960-token weight sums in FP32. Only the
++            # token-specific exponent must go inside the reduction.
++            dw1 = wide_weight_sum(_shift(d, eg).bfloat16(), x.bfloat16())
++            dw2 = wide_weight_sum(dy, h.float().relu().square().half().bfloat16())
++            dw1 = _shift(dw1, e2 + 2 * ex + e1)
++            dw2 = _shift(dw2, 2 * (ex + e1))
++        return dx, dw1, dw2, None, None, None, None, None
++
++
++def phased_mlp(x, w1, w2, packed):
++    return _PhasedMLP.apply(x.reshape(-1, x.size(-1)), w1, w2, *packed).view_as(x)
++
++
++class _FastMLP(torch.autograd.Function):
++    """FP16 matrix products with an extended square and FP32 master gradients.
++
++    Save h and u=relu(h)^2/16. Scaling before conversion extends the positive
++    square range to 1,048,064. The analytic VJP uses the original (unscaled)
++    second weight and h. Only dW2 must undo the factor after its reduction.
++    """
++
++    @staticmethod
++    def forward(ctx, x, w1, w2):
++        with torch.autocast(x.device.type, enabled=False):
++            a, b = w1.half(), w2.half()
++            x = x.half().contiguous()
++            h, u = fc1_relu2(x, a, True)
++            ctx.save_for_backward(x, a, b, h, u)
++            return u @ (b * 16.).T
++
++    @staticmethod
++    def backward(ctx, dy):
++        x, a, b, h, u = ctx.saved_tensors
++        with torch.autocast(x.device.type, enabled=False):
++            dy = dy.contiguous()
++            dw2 = (dy.T @ u).float() * 16.
++            d = relu2_grad(dy, b, h)
++            dw1 = (d.T @ x).float()
++            dx = d @ a
++        return dx, dw1, dw2
++
++
++def fast_mlp(x, w1, w2):
++    return _FastMLP.apply(x.reshape(-1, x.size(-1)), w1, w2).view_as(x)
+diff --git b/scripts/check_acceleration.py b/scripts/check_acceleration.py
+new file mode 100644
+index 0000000..5fe003e
+--- /dev/null
++++ b/scripts/check_acceleration.py
+@@ -0,0 +1,325 @@
++"""Fixed-state RTX 3090 comparison. Never updates model weights or advances a training run."""
++import argparse
++import json
++import math
++from pathlib import Path
++import statistics
++import subprocess
++import sys
++import time
++
++import torch
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++import future_supervision as fs
++import train
++from model import MiniPLEConfig
++from sampled_softmax import CandidateBuilder
++from scripts.run_future_supervision import GPU, gpu_idle
++from validation_reference import sha256_file
++
++ANCHORS = {
++    3000: ("milestone_3000.pt", "ebe36a40b41d52b911d8d5c440ac9c1954486d54bce5342c1b9c0d6e60d0276f"),
++    6000: ("milestone_6000.pt", "8eee43d660390e3d98422413c8d5b6d2587aeb25af5f14143ca3a73c327b23e1"),
++    9000: ("latest.pt", "34a7be214eb2f2e49466095c9761e3ff3b7712175eb3b2d3dd21d2503b2e65ae"),
++    9250: ("partial_9250.pt", "27bb21fc3d975c6fa86e104ba2f44a9a19c722dcb84ebfa669f7db1a552491b5"),
++    4738: ("update-4738.pt", "dcd45b101abc1278ca637c1963f69178b63b797ab646d3fb89ce1377962b76ce"),
++}
++CORPUS = "84c04b007c58caad8626253ddc00f8c24b20119b619c74931d212a50a5db47fa"
++
++
++def emit(**info):
++    print(json.dumps(info, allow_nan=False), flush=True)
++
++
++def setup(args):
++    gpu_idle()
++    if torch.cuda.device_count() != 1 or not torch.cuda.is_bf16_supported():
++        raise ValueError("Select exactly one allocated BF16 CUDA device")
++    gpu = subprocess.check_output(["nvidia-smi", "-i", GPU, "--query-gpu=name,uuid,power.limit,driver_version",
++                                   "--format=csv,noheader"], text=True).strip()
++    if "RTX 3090" not in gpu:
++        raise ValueError(gpu)
++    torch.manual_seed(1337)
++    torch.set_float32_matmul_precision("high")
++    torch.backends.cuda.matmul.allow_tf32 = True
++    torch.backends.cudnn.allow_tf32 = True
++    args.data = args.project / "data/ultrafineweb_3b"
++    args.parent = args.project / "runs/track_c_temporary_multitoken"
++    if sha256_file(args.data / "track_c_manifest.json") != CORPUS:
++        raise ValueError("Unexpected corpus")
++    cfg = MiniPLEConfig(attn_backend="flash", loss_backend="liger")
++    raw = fs.FutureSupervisionModel(cfg).cuda().train()
++    if raw.num_parameters() != 146496016:
++        raise ValueError("Parameter count changed")
++    emit(kind="setup", gpu=gpu, torch=torch.__version__, arm=args.arm, seed=1337, training_updates=0,
++         sources={p.name: sha256_file(p) for p in sorted(ROOT.glob("*.py"))},
++         verifier=sha256_file(Path(__file__)), corpus=CORPUS,
++         precision_verifier=sha256_file(ROOT / "scripts/precision_reference.py"))
++    return raw
++
++
++def restore(raw, args, anchor):
++    # Read only trusted local checkpoints after verifying the file identity.
++    ck = None
++    if anchor:
++        name, digest = ANCHORS[anchor]
++        path = (args.stress_dir if anchor == 4738 else args.parent) / name
++        if sha256_file(path) != digest:
++            raise ValueError(path)
++        ck = torch.load(path, map_location="cpu", mmap=True, weights_only=False)
++        if ck["step"] + 1 != anchor:
++            raise ValueError("Anchor step mismatch")
++        raw.load_state_dict(ck["model"])
++    opt = train.MuonAdamW(raw, lr=.0006, muon_lr=.0008, weight_decay=.1, betas=(.9, .95),
++                          normuon=True, compile_ns=False)
++    if ck:
++        opt.load_state_dict(ck["optimizer"])
++    device = torch.device("cuda")
++    loader = train.MemmapTokenLoader(args.data / "stage1_l2.bin", 20, 2048, device, 1347)
++    builder = CandidateBuilder(32768)
++    if anchor:
++        loader.load_state_dict(ck["loader_states"]["stage1"])
++        builder.load_state_dict(ck["loader_states"]["sampled_softmax"])
++    # Stable L2 is exhausted at 9250. Use the same fixed L2 panel as the 6000 full-head check.
++    if anchor == 9250:
++        loader.reset(6000 * 163840)
++    return opt, loader, builder
++
++
++def measure(raw, runner, args, anchor, opt, loader, builder):
++    from contextlib import nullcontext
++    sampled = anchor not in (6000, 9000, 9250)
++    modern = args.arm in ("continuous", "fp16")
++    if modern:
++        from range_execution import make_scaler
++        scaler = make_scaler("cuda", torch.bfloat16, args.arm)
++    if args.arm == "parent" or args.arm == "phased" and not sampled:
++        region = nullcontext
++    else:
++        from range_execution import decoder_math
++        region = decoder_math
++    weights = fs.future_weights(anchor + 1)
++    state, sweep = loader.state_dict(), builder.state_dict()
++    versions = [p._version for p in raw.parameters()]
++    times = []
++    torch.cuda.reset_peak_memory_stats()
++    reps = args.reps if anchor in (0, 3000, 6000) else 1
++    for _ in range(reps + 1):
++        loader.load_state_dict(state)
++        builder.load_state_dict(sweep)
++        torch.cuda.synchronize()
++        start = time.monotonic()
++        raw.zero_grad(set_to_none=True)
++        losses, hard, widths, events = [], [], [], []
++        with region():
++            if hasattr(runner, "prepare_update"):
++                runner.prepare_update(full=not sampled)
++            for _ in range(4):
++                loss, width, counts, n, native = fs.sampled_batch(
++                    runner, loader, builder, 10240 if sampled else 0, torch.device("cuda"), torch.bfloat16, weights)
++                losses.append(loss.detach())
++                hard.append(native.detach())
++                widths.append(width)
++                events.append(counts)
++                mean = loss / 4
++                (scaler.scale(mean) if modern else mean).backward()
++        if modern:
++            scaler.unscale_(opt)
++            scaler.update()  # Reset only the scaler. Reject any invalid norm below.
++        if not torch.isfinite(torch.stack(losses).mean()).item():
++            raise ValueError("Nonfinite loss")
++        # No clipping or optimizer mutation. Apply the clipping factor only in the shadow calculation.
++        norm = torch.nn.utils.get_total_norm([p.grad for p in raw.parameters()], error_if_nonfinite=True)
++        torch.cuda.synchronize()
++        times.append(time.monotonic() - start)
++    if versions != [p._version for p in raw.parameters()] or loader.pos != state["pos"] + 163840:
++        raise ValueError("Model changed or loader did not replay the same inputs")
++    fingerprint = dict(anchor=anchor, pos=state["pos"], sweep=sweep, end_sweep=builder.state_dict(),
++                       widths=widths, events=events)
++    snapshot = args.cache / f"{anchor}.pt"
++    emit(kind="group", arm=args.arm, inputs=fingerprint, seconds=times, median=statistics.median(times[1:]),
++         loss=float(torch.stack(losses).mean()), hard=float(torch.stack(hard).mean()), grad_norm=float(norm),
++         allocated=torch.cuda.max_memory_allocated(), reserved=torch.cuda.max_memory_reserved(),
++         free=torch.cuda.mem_get_info()[0], optimizer_entries=len(opt.state))
++    if args.arm == "parent":
++        with snapshot.open("xb") as stream:
++            torch.save((fingerprint, {k: p.grad.cpu() for k, p in raw.named_parameters()}), stream)
++    elif anchor != 9000:
++        reference, grads = torch.load(snapshot, map_location="cpu", weights_only=True, mmap=True)
++        if fingerprint != reference:
++            raise ValueError("Reference inputs differ")
++        compare(raw, opt, grads, anchor)
++    if modern:
++        truth = args.cache / f"precision-{anchor}.pt"
++        reference, grads = torch.load(truth, map_location="cpu", weights_only=True, mmap=True)
++        if fingerprint != reference:
++            raise ValueError("High precision reference input mismatch")
++        compare(raw, opt, grads, anchor, kind="precision_comparison")
++    replay = None
++    if args.audit and anchor == 3000 and args.arm != "parent":
++        replay = {k: p.grad.cpu() for k, p in raw.named_parameters()}
++    raw.zero_grad(set_to_none=True)
++    return replay
++
++
++@torch.no_grad()
++def compare(raw, opt, reference, anchor, kind="comparison"):
++    # Use the actual NorMuon bucket calculation on scratch buffers and zero
++    # destinations, to measure pre-decay directions without stepping the optimizer.
++    from muon import update_bucket
++    stats = {}
++    def metric(name, a, b):
++        a, b = a.flatten(), b.flatten()
++        stats[name] = torch.stack((a @ a, b @ b, a @ b, (a-b).square().sum()))
++
++    params = dict(raw.named_parameters())
++    incoming = {name: g.cuda() for name, g in reference.items()}
++    for name, p in params.items():
++        metric(name, incoming[name], p.grad)
++    ref_clip = (1. / (torch.nn.utils.get_total_norm(list(incoming.values())) + 1e-6)).clamp(max=1.)
++    clip = (1. / (torch.nn.utils.get_total_norm([p.grad for p in params.values()]) + 1e-6)).clamp(max=1.)
++    group = opt.param_groups[0]
++    for name, sizes in zip(group["param_names"], group["splits"]):
++        p = params[name]
++        state = opt.state.get(p, {})
++        offset = 0
++        for size in sizes:
++            sl = slice(offset, offset+size)
++            def direction(g, scale):
++                dest = torch.zeros_like(g[sl])
++                momentum = state["momentum_buffer"][sl].clone() if state else dest.clone()
++                row = state["row_second_moment"][sl].clone() if state else dest.new_zeros(size, 1)
++                update_bucket([dest], [g[sl]*scale], [momentum], 1., group["momentum"], 0.,
++                              group["ns_steps"], [row])
++                return dest
++            metric(f"direction/{name}/{offset}", direction(incoming[name], ref_clip), direction(p.grad, clip))
++            offset += size
++
++    def summary(row):
++        aa, bb, ab, dd = row
++        if not all(map(math.isfinite, row)):
++            raise ValueError("Nonfinite gradient comparison")
++        return dict(norm=math.sqrt(aa), candidate=math.sqrt(bb),
++                    cosine=ab/math.sqrt(aa*bb) if aa*bb else float(aa == bb),
++                    relative=math.sqrt(dd/aa) if aa else None)
++    all_stats = torch.stack(list(stats.values())).double().cpu()
++    by_name = {k: summary(v) for k, v in zip(stats, all_stats.tolist())}
++    emit(kind=kind, anchor=anchor, total=summary(all_stats[:len(params)].sum(0).tolist()),
++         direction_total=summary(all_stats[len(params):].sum(0).tolist()),
++         details=by_name)
++
++
++@torch.no_grad()
++def audit_score(raw, args, anchor):
++    from future_run import FutureRun
++    device = torch.device("cuda")
++    val = train.MemmapTokenLoader(args.data / "val_l2.bin", 20, 2048, device, 1387)
++    probe = FutureRun.__new__(FutureRun)
++    torch.cuda.synchronize()
++    start = time.monotonic()
++    with probe.health_probe(raw):
++        ce = train.evaluate(raw, val, 128, device, torch.bfloat16)
++    torch.cuda.synchronize()
++    emit(kind="validation", anchor=anchor, ce=ce, seconds=time.monotonic()-start, **probe.health)
++    if anchor == 9250 and abs(ce - 3.0841070264577866) > 1.e-6:
++        raise ValueError("Frozen endpoint score changed")
++
++
++@torch.no_grad()
++def audit_optimizer(raw, args, candidate):
++    """Time the real compiled kernels on an independent, never-forwarded scratch copy.
++
++    Restore all inputs before each measurement. The trainer and the evaluated
++    models never receive these outputs. The gradient here was already checked
++    on the exact next four microbatches at the 3000 anchor.
++    """
++    scratch = fs.FutureSupervisionModel(raw.cfg).cuda()
++    optimizer = train.MuonAdamW(scratch, lr=.0006, muon_lr=.0008, weight_decay=.1,
++                                betas=(.9, .95), normuon=True, compile_ns=True)
++    name, digest = ANCHORS[3000]
++    if sha256_file(args.parent / name) != digest:
++        raise ValueError("Optimizer source changed")
++    checkpoint = args.parent / name
++    _, grads = torch.load(args.cache / "3000.pt", map_location="cpu", mmap=True, weights_only=True)
++    seconds = []
++    baseline = {}
++    agreement = {}
++    for i in range(1 + max(6, args.reps)):
++        # No previous scratch result is ever an operand in the next calculation.
++        source = torch.load(checkpoint, map_location="cpu", mmap=True, weights_only=False)
++        scratch.load_state_dict(source["model"])
++        optimizer.load_state_dict(source["optimizer"])
++        for name, p in scratch.named_parameters():
++            p.grad = (candidate if i and candidate is not None else grads)[name].cuda()
++        optimizer.record_diagnostics = i == 0
++        torch.cuda.synchronize()
++        start = time.monotonic()
++        torch.nn.utils.clip_grad_norm_(scratch.parameters(), 1., foreach=True, error_if_nonfinite=True)
++        optimizer.step()
++        optimizer.zero_grad(set_to_none=True)
++        torch.cuda.synchronize()
++        seconds.append(time.monotonic() - start)
++        if not torch.stack([p.isfinite().all() for p in scratch.parameters()]).all().item():
++            raise ValueError("Nonfinite scratch optimizer output")
++        if i < 2:
++            for name, p in scratch.named_parameters():
++                delta = p - source["model"][name].cuda()
++                if not i:
++                    baseline[name] = delta
++                else:
++                    ref = baseline[name]
++                    agreement[name] = torch.stack((ref.square().sum(), delta.square().sum(),
++                                                   (ref * delta).sum(), (delta - ref).square().sum()))
++    values = torch.stack(list(agreement.values())).double().cpu()
++    aa, bb, ab, dd = values.sum(0).tolist()
++    cosines = values[:,2] / (values[:,0] * values[:,1]).sqrt().clamp_min(1.e-30)
++    worst = int(cosines.argmin())
++    delta_summary = dict(tensors=len(values), cosine=ab/math.sqrt(aa*bb), relative=math.sqrt(dd/aa),
++                         min_cosine=float(cosines[worst]), parameter=list(agreement)[worst])
++    emit(kind="shadow", anchor=3000, seconds=seconds, median=statistics.median(seconds[1:]),
++         actual_delta=delta_summary,
++         training_updates=0)
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--project", type=Path, required=True)
++    parser.add_argument("--cache", type=Path, required=True)
++    parser.add_argument("--stress-dir", type=Path, required=True)
++    parser.add_argument("--arm", choices=("parent", "wide", "phased", "continuous", "fp16"), required=True)
++    parser.add_argument("--reps", default=5, type=int)
++    parser.add_argument("--audit", action="store_true", help="Replay validation and time isolated optimizer algebra")
++    args = parser.parse_args()
++    if args.arm == "parent" and args.audit:
++        parser.error("Use --audit on the candidate and the read-only parent snapshots")
++    if args.reps < 1:
++        parser.error("Provide at least one warm repetition")
++    start = time.monotonic()
++    raw = setup(args)
++    mode = "max-autotune-no-cudagraphs"
++    if args.arm == "parent":
++        runner = train.compile_training_model(raw, mode)
++    else:
++        from range_execution import RangeScaledTrainingModel
++        runner = RangeScaledTrainingModel(raw, mode, args.arm)
++    replay = None
++    anchors = (0, 3000, 6000, 9250, 4738)
++    if args.arm in ("continuous", "fp16"):
++        anchors += (9000,)
++    for anchor in anchors:
++        opt, loader, builder = restore(raw, args, anchor)
++        result = measure(raw, runner, args, anchor, opt, loader, builder)
++        if result is not None:
++            replay = result
++        del opt
++        if args.audit and anchor:
++            audit_score(raw, args, anchor)
++    if args.audit:
++        audit_optimizer(raw, args, replay)
++    emit(kind="finish", training_updates=0, seconds=time.monotonic()-start)
++
++
++if __name__ == "__main__":
++    main()
+diff --git b/scripts/check_prepared_acceleration.py b/scripts/check_prepared_acceleration.py
+new file mode 100644
+index 0000000..4edbd2c
+--- /dev/null
++++ b/scripts/check_prepared_acceleration.py
+@@ -0,0 +1,138 @@
++"""Reproduce the receipt and exercise launcher arguments and restart locks. No training entry point."""
++import argparse
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import tempfile
++from types import SimpleNamespace
++from unittest.mock import patch
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++import torch
++import track_c as tc
++import train
++from future_run import FutureRun
++from scripts.prepare_acceleration import analyze, prepare
++from scripts.run_future_supervision import GPU, gpu_idle
++from scripts.track_c_launch import check_manifest, checkpoint_capacity
++from validation_reference import sha256_file
++
++
++def capture_cli(plan, root, resume):
++    # Only the shell is present in this sandbox. Stub out *both* the Python
++    # interpreter and nvidia-smi, and point all paths at disposable files.
++    out = root / "prepared"
++    env = dict(PATH=f"{root}:/usr/bin:/bin", PYTHON=str(root/"capture"), GPU_ID="0",
++               DATA_DIR=str(root), OUT_DIR=str(out))
++    command = list(plan["command"])
++    if command[:2] != ["bash", "scripts/train.sh"]:
++        raise ValueError("Unexpected entry point")
++    if resume:
++        (out/"run_id").write_text("test-only")
++        (out/"latest.pt").touch()
++        command.extend(["--resume", str(out/"latest.pt")])
++    subprocess.run(command, env=env, cwd=root, check=True, stdout=subprocess.DEVNULL)
++    captured = (out/"argv").read_bytes().decode().rstrip("\0").split("\0")
++    prefix = ["scripts/track_c_launch.py", "launch", str(root), "--out", str(out),
++              "--", env["PYTHON"], "-u", "train.py"]
++    if captured[:len(prefix)] != prefix:
++        raise ValueError("Unexpected launcher arguments")
++    with patch.object(sys, "argv", captured[len(prefix)-1:]):
++        args = train.parse_args()
++    if (args.out_dir != out or args.data_dir != root or args.branch_from or
++            args.resume != (out/"latest.pt" if resume else None) or
++            not (args.track_c and args.compile and args.normuon and args.range_scaled_mlp
++                 and args.future_supervision == "candidate" and args.full_softmax_at_decay
++                 and args.sampled_softmax == "pr360" and args.attn == "flash" and args.dtype == "bf16"
++                 and args.loss_backend == "liger" and args.compile_mode == "max-autotune-no-cudagraphs")):
++        raise ValueError("Unexpected training recipe")
++    return args
++
++
++def rehearse(out, project, report):
++    plan = json.loads((out/"experiment.json").read_text())
++    data = project / "data/ultrafineweb_3b"
++    meta = train.load_metadata(data)
++    train.validate_prepared_data(data, meta)
++    with tempfile.TemporaryDirectory() as tmp:
++        root = Path(tmp)
++        copy = prepare(report, project, root/"prepared", plan["horizon"])
++        expected = json.loads((copy/"experiment.json").read_text())
++        expected["environment"]["OUT_DIR"] = str(out)
++        if expected != plan or any((copy/f).read_bytes() != (out/f).read_bytes()
++                                   for f in ("gate-reference.json", "preflight.json")):
++            raise ValueError("Release, receipt or plan differs from verified configuration")
++        for f in ("metadata.json", "baselines/validation/val_l2.bin", "baselines/validation/tokenizer.json"):
++            (root/f).parent.mkdir(exist_ok=True, parents=True)
++            (root/f).touch()
++        (root/"scripts").mkdir()
++        shutil.copyfile(ROOT/"scripts/train.sh", root/"scripts/train.sh")
++        (root/"capture").write_text('#!/bin/bash\nif [[ "$2" == launch ]]; then printf "%s\\0" "$@" > "$OUT_DIR/argv"; fi\n')
++        (root/"nvidia-smi").write_text('#!/bin/bash\nif [[ "$3" == --query-gpu=uuid ]]; then echo test-only; fi\n')
++        for f in ("capture", "nvidia-smi"):
++            (root/f).chmod(0o700)
++        sources = {f: sha256_file(ROOT/f) for f in tc.training_sources(True, True)}
++        for segment in ("first", "resume"):
++            args = capture_cli(plan, root, segment == "resume")
++            (copy/"segments"/segment).mkdir(parents=True)
++            meter = SimpleNamespace(out=copy, segment=segment, sources=sources)
++            study = FutureRun(args, meter, data, meta)
++            study.journal.close()
++            if segment == "first":
++                study.record_clip(3000, 3.)
++                study.gate_warnings = 1
++                study.window_first = 3.396
++                saved = study.state()
++            else:
++                study.restore(saved)
++                if study.state() != saved:
++                    raise ValueError("Gate history lost across recovery")
++        with patch.object(args, "muon_lr", 2*args.muon_lr):
++            try:
++                invalid = FutureRun(args, meter, data, meta)
++            except ValueError as exc:
++                if "measured optimizer" not in str(exc):
++                    raise
++            else:
++                invalid.journal.close()
++                raise ValueError("Changed learning rate accepted")
++        try:
++            prepare(report, project, copy, plan["horizon"])
++        except FileExistsError:
++            pass
++        else:
++            raise ValueError("Failed to refuse occupied output")
++    return plan
++
++
++def check(args):
++    out = args.out.resolve()
++    files = {"gate-reference.json", "preflight.json", "experiment.json"}
++    if {p.name for p in out.iterdir()} != files:
++        raise ValueError("Only check a fresh prepared directory")
++    report = analyze(args.reference, args.candidate, args.precision)
++    plan = rehearse(out, args.project.resolve(), report)
++    check_manifest(Path(plan["environment"]["DATA_DIR"]))
++    gpu_idle()
++    card = subprocess.check_output(["nvidia-smi", "-i", GPU, "--query-gpu=name,uuid,power.limit,driver_version",
++                                    "--format=csv,noheader"], text=True).strip()
++    if card != report["setup"]["gpu"] or torch.__version__ != report["setup"]["torch"]:
++        raise RuntimeError("Measured hardware or library changed")
++    required = checkpoint_capacity(out)
++    print(json.dumps(dict(prepared=True, revision=plan["candidate_revision"], gpu=card,
++                          profile=plan["acceleration"]["execution"], horizon=plan["horizon"],
++                          storage_required=required, storage_free=shutil.disk_usage(out).free,
++                          checked=["corpus", "sources", "receipt", "fresh CLI", "resume CLI", "gate state",
++                                   "no overwrite", "recipe lock", "idle GPU"], training_updates=0)))
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    for key in ("reference", "candidate", "precision", "project", "out"):
++        parser.add_argument("--"+key, type=Path, required=True)
++    check(parser.parse_args())
+diff --git b/scripts/precision_reference.py b/scripts/precision_reference.py
+new file mode 100644
+index 0000000..5f009a3
+--- /dev/null
++++ b/scripts/precision_reference.py
+@@ -0,0 +1,157 @@
++"""Independent fixed-state VJP. Healthy eager BF16 decoder and chunked FP32 output.
++
++No optimizer update. Use the same positions and sampled vocabulary as the compiled
++measurements. Recompute each decoder block separately to retain K=40960 on 24 GiB.
++"""
++import argparse
++import math
++from pathlib import Path
++import sys
++import time
++
++import torch
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++import future_supervision as fs
++from scripts.check_acceleration import ANCHORS, emit, restore, setup
++
++
++@torch.no_grad()
++def output_vjp(hidden, weight, targets, alpha, chunk=2048):
++    """Gradient of one microbatch mean. Weight is the actual sampled/full FP32 table."""
++    labels = targets.reshape(-1)
++    n = labels.numel()
++    h = hidden.float().reshape(n, -1)
++    assert weight.dtype == torch.float32 and len(h) == n
++    dh, dw = torch.empty_like(h), torch.zeros_like(weight)
++    ce = h.new_zeros(())
++    total = h.new_zeros(())
++    if alpha is not None:
++        a2, a3 = alpha.reshape(2, n)
++        # Row ends and BOS transitions have zero coefficient; do not wrap indices.
++        last = torch.arange(n, device=h.device)
++        last = last - last % hidden.shape[1] + hidden.shape[1] - 1
++        future = [(a, labels[torch.minimum(torch.arange(n, device=h.device)+i, last)])
++                  for i, a in enumerate((a2, a3), 1)]
++    for start in range(0, n, chunk):
++        s = slice(start, start+chunk)
++        x, y = h[s], labels[s]
++        logits = x @ weight.T
++        idx = torch.arange(len(y), device=h.device)
++        actual = logits[idx, y]
++        hard = (logits.logsumexp(1) - actual).sum()
++        ce += hard
++        total += hard
++        g = logits.softmax(1)
++        g[idx, y] -= 1.
++        if alpha is not None:
++            for a, later in future:
++                total += ((actual - logits[idx, later[s]]) * a[s]).sum()
++                g[idx, y] += a[s]
++                g[idx, later[s]] -= a[s]
++        g /= n
++        dh[s] = g @ weight
++        dw.addmm_(g.T, x)
++    return total/n, ce/n, dh.view_as(hidden), dw
++
++
++def derivatives(raw, x, y, ids, alpha, aggregate):
++    def cast():
++        return torch.autocast("cuda", dtype=torch.bfloat16)
++
++    def inputs():
++        e = raw._cast_embedding_activation(raw.token_embedding(x))
++        return e * math.sqrt(raw.cfg.d_model), raw._build_ple(x, e)
++
++    def collect(params, grads):
++        for p, g in zip(params, grads, strict=True):
++            aggregate[p].add_(g)
++
++    with torch.no_grad(), cast():
++        z, memory = inputs()
++        layers = []
++        for i, block in enumerate(raw.blocks):
++            layers.append(z)
++            z = block(z, memory[:, :, i], raw.local_mask)
++        h = raw.final_norm(z).to(z.dtype)
++    w = raw.token_embedding.weight
++    table = w.detach() if ids is None else w.detach().index_select(0, ids)
++    loss, hard, dh, dw = output_vjp(h, table, y, alpha)
++    if ids is None:
++        aggregate[w].add_(dw, alpha=.25)
++    else:
++        aggregate[w].index_add_(0, ids, dw, alpha=.25)
++    z.requires_grad_()
++    with cast():
++        last = raw.final_norm(z).to(z.dtype)
++    params = list(raw.final_norm.parameters())
++    v, *gs = torch.autograd.grad(last, [z]+params, (dh*.25).to(z.dtype))
++    collect(params, gs)
++    dm = torch.empty_like(memory)
++    for i in reversed(range(len(layers))):
++        b = raw.blocks[i]
++        a = layers[i].detach().requires_grad_()
++        p = memory[:, :, i].detach().requires_grad_()
++        with cast():
++            out = b(a, p, raw.local_mask)
++        params = list(b.parameters())
++        v, gp, *gs = torch.autograd.grad(out, [a, p]+params, v)
++        collect(params, gs)
++        dm[:, :, i] = gp
++    with cast():
++        start, m = inputs()
++    params = [w, raw.ple_embedding.weight, raw.ple_context_proj.weight, raw.ple_context_norm.weight]
++    collect(params, torch.autograd.grad((start, m), params, (v, dm)))
++    return loss, hard
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    for name in ("project", "stress-dir", "cache"):
++        parser.add_argument("--"+name, type=Path, required=True)
++    args = parser.parse_args()
++    args.arm = "fp32-head"
++    start = time.monotonic()
++    raw = setup(args)
++    torch.backends.cuda.matmul.allow_tf32 = False
++    for anchor in (0, *ANCHORS):
++        opt, loader, builder = restore(raw, args, anchor)
++        del opt
++        versions = [p._version for p in raw.parameters()]
++        grads = {p: torch.zeros_like(p) for p in raw.parameters()}
++        pos, sweep = loader.pos, builder.state_dict()
++        width = 0 if anchor in (6000, 9000, 9250) else 10240
++        weights = fs.future_weights(anchor+1)
++        losses, native, widths, events = [], [], [], []
++        for _ in range(4):
++            x, y, cpu = loader.next_batch(return_cpu_targets=True)
++            ix, mapped, size = builder.build(width, cpu)
++            ids = None if ix is None else torch.from_numpy(ix).cuda()
++            target = y if ids is None else torch.from_numpy(mapped).cuda()
++            coeff, counts = (None, (0, 0))
++            if any(weights):
++                arr, counts = fs.coefficients(cpu.reshape(y.shape), *weights)
++                coeff = torch.from_numpy(arr).cuda()
++            loss, hard = derivatives(raw, x, target, ids, coeff, grads)
++            losses.append(loss)
++            native.append(hard)
++            widths.append(size)
++            events.append(counts)
++        assert versions == [p._version for p in raw.parameters()]
++        assert all(p.grad is None for p in raw.parameters()) and loader.pos == pos+163840
++        norm = torch.nn.utils.get_total_norm(list(grads.values()), error_if_nonfinite=True)
++        fingerprint = dict(anchor=anchor, pos=pos, sweep=sweep, end_sweep=builder.state_dict(),
++                           widths=widths, events=events)
++        with (args.cache/f"precision-{anchor}.pt").open("xb") as file:
++            torch.save((fingerprint, {k:grads[p].cpu() for k,p in raw.named_parameters()}), file)
++        emit(kind="precision", inputs=fingerprint, loss=float(torch.stack(losses).mean()),
++             hard=float(torch.stack(native).mean()), norm=float(norm), tensors=len(grads),
++             checkpoint_sha256=ANCHORS[anchor][1] if anchor else None)
++        del grads
++    emit(kind="finish", training_updates=0, seconds=time.monotonic()-start)
++
++
++if __name__ == "__main__":
++    main()
+diff --git b/scripts/prepare_acceleration.py b/scripts/prepare_acceleration.py
+new file mode 100644
+index 0000000..e518197
+--- /dev/null
++++ b/scripts/prepare_acceleration.py
+@@ -0,0 +1,258 @@
++"""Audit fixed-state measurements and optionally prepare a fresh scratch run. Never launches."""
++import argparse
++import json
++import math
++from pathlib import Path
++import shutil
++import statistics
++import subprocess
++import sys
++import tempfile
++from types import SimpleNamespace
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++import track_c as tc
++from future_run import WINDOW_REFERENCE, WINDOW_MARGIN
++from scripts.prepare_range_window import CORPUS, FOUNDATION, PARENT_PREFLIGHT
++from validation_reference import sha256_file
++
++STATES = {0, 3000, 6000, 9250, 4738}
++PHASE = {0: "mtp", 3000: "ordinary", 6000: "exact"}
++# Healthy production ledger, upper quartile of steady ten-update windows,
++# split after 2999 and 6500. These include the optimizer and thermal effects.
++HEALTHY_LOG = "3f36e8b7ace6a9ff50b3a7b7b72f8d976770c5acfd3f2fd84e294588e2f5ae3a"
++WARM_P75 = {"mtp": 2.093821996671613, "ordinary": 2.097079155733809, "exact": 2.38603158518672}
++
++
++def conservative_rate(samples):
++    if len(samples) < 5 or not all(math.isfinite(x) and x > 0. for x in samples):
++        raise ValueError("Need five or more finite warm timing samples")
++    return max(statistics.mean(samples), statistics.quantiles(samples, n=4, method="inclusive")[2])
++
++
++def forecast(groups, shadow, evaluations, parent):
++    # Both timings contain a norm reduction. Deliberately keep that small
++    # overlap in the estimate. Cold startup is charged once per graph.
++    overhead = conservative_rate(shadow["seconds"][1:])
++    cold = max(0., shadow["seconds"][0] - overhead)
++    rates, factors = {}, {}
++    for step, phase in PHASE.items():
++        seconds = groups[step]["seconds"]
++        warm = conservative_rate(seconds[1:])
++        cold += max(0., seconds[0] - warm)
++        # Bring short replays onto the long-run clock with the observed
++        # parent ratio. Do not credit speed from running the GPU cold.
++        factors[phase] = max(1., WARM_P75[phase] / (parent[step]["median"] + overhead))
++        rates[phase] = (warm + overhead) * factors[phase]
++    # Reserve 2 s per save, the slower of 2.5 s or measured validation,
++    # and 60 s for process startup, the separate decision panel and exit.
++    grid = 2. + max(2.5, max(v["seconds"] for v in evaluations.values()))
++
++    def cost(h):
++        warm = 2999*rates["mtp"] + (h-2750-2999)*rates["ordinary"] + 2750*rates["exact"]
++        return cold + 60. + (h//250)*grid + 1.02*warm
++    costs = {h: cost(h) for h in range(9250, 12501, 250)}
++
++    def affordable(fraction):
++        return max((h for h,t in costs.items() if t <= fraction*tc.MTP_RUNTIME), default=None)
++
++    return dict(steady_seconds=rates, calibration=factors, shadow_seconds=overhead, cold_excess_seconds=cold, grid_seconds=grid,
++                inclusive_seconds=costs, ten_percent_faster=affordable(.9), within_original=affordable(1.))
++
++
++def read(path):
++    rows = [json.loads(s) for s in path.read_text().splitlines()]
++    setup = rows[0]
++    if (setup["kind"] != "setup" or rows[-1]["kind"] != "finish" or rows[-1]["training_updates"]
++            or setup["seed"] != 1337 or setup["corpus"] != CORPUS):
++        raise ValueError("Invalid or incomplete fixed-state verification")
++    groups = {r["inputs"]["anchor"]: r for r in rows if r["kind"] == "group"}
++    required = STATES | {9000} if setup["arm"] in tc.SINGLE_DECODER else STATES
++    if set(groups) != required or any(r["arm"] != setup["arm"] for r in groups.values()):
++        raise ValueError("Incomplete anchor coverage")
++    return setup, groups, rows
++
++
++def summary(row):
++    details = row["details"]
++    groups = {}
++    for name, value in details.items():
++        key = ("directions" if name.startswith("direction/") else
++               "mlp" if ".mlp.fc" in name else "ple" if ".ple." in name else
++               "qk" if any(k in name for k in ("qkv", "q_norm", "k_norm")) else
++               "sinks" if "sink" in name else "other")
++        groups.setdefault(key, []).append((value["cosine"], name, value["relative"]))
++    if len(details) != 239+145 or len(groups["directions"]) != 145:
++        raise ValueError("Missing gradient or NorMuon direction")
++    minima = {}
++    for name, items in groups.items():
++        cosine, worst, _ = min(items)
++        minima[name] = dict(count=len(items), min_cosine=cosine, parameter=worst,
++                            max_relative=max(rel or 0. for _, _, rel in items))
++    late = {k: v for k,v in details.items() if k.startswith("blocks.17.") and
++            k.endswith(("ple.gate.weight", "ple.out_proj.weight", "q_norm.weight", "k_norm.weight"))}
++    return dict(total=row["total"], families=minima, last_block=late)
++
++
++def precision_report(path, setup, groups, rows):
++    """Match the independent head calculation before interpreting direction errors."""
++    records = [json.loads(s) for s in path.read_text().splitlines()]
++    keys = ("gpu", "torch", "seed", "corpus", "precision_verifier", "verifier")
++    if (records[0]["arm"] != "fp32-head" or records[-1]["kind"] != "finish"
++            or records[-1]["training_updates"] or any(records[0][k] != setup[k] for k in keys)
++            or any(records[0]["sources"][k] != setup["sources"][k]
++                   for k in ("model.py", "future_supervision.py", "attention_sinks.py", "sampled_softmax.py"))):
++        raise ValueError("Mismatched or incomplete FP32 head calculation")
++    oracle = {r["inputs"]["anchor"]: r for r in records if r["kind"] == "precision"}
++    measures = {r["anchor"]: r for r in rows if r["kind"] == "precision_comparison"}
++    if oracle.keys() != groups.keys() or measures.keys() != groups.keys():
++        raise ValueError("Incomplete higher precision comparison")
++    result = {}
++    for step, group in groups.items():
++        ref = oracle[step]
++        observation = measures[step]
++        if (ref["inputs"] != group["inputs"] or ref["tensors"] != 239
++                or not math.isclose(ref["norm"], observation["total"]["norm"], rel_tol=1.e-4)):
++            raise ValueError("Inconsistent inputs or reference gradient")
++        result[step] = dict(**summary(observation), direction_total=observation["direction_total"],
++                            loss_delta=group["loss"] - ref["loss"], measured=group,
++                            checkpoint_sha256=ref["checkpoint_sha256"])
++    return result
++
++
++def require_healthy(measures, audit, shadow):
++    # Engineering rejection rules for this hardware and these observations.
++    # The damaged state is a stress test. Never qualify its directions as healthy.
++    if measures.keys() != STATES | {9000} or audit.keys() != measures.keys() - {0}:
++        raise ValueError("Incomplete verification")
++    for step, m in measures.items():
++        if step == 4738:
++            if not audit[step]["feature_share"] > .5:
++                raise ValueError("Failed to detect concentration in the damaged model")
++            continue
++        limits = dict(mlp=.98, ple=.98, qk=.98, directions=.97, sinks=.90)
++        if (not m["total"]["relative"] < (.045 if step <= 6000 else .07)
++                or not abs(m["loss_delta"]) < .005
++                or any(not m["families"][k]["min_cosine"] >= bound for k,bound in limits.items())
++                or step and not (audit[step]["feature_share"] < .5 and audit[step]["projection_rms"] < 128.)):
++            raise ValueError(f"Unacceptable numerical comparison at {step}")
++    delta = shadow["actual_delta"]
++    if not (delta["tensors"] == 239 and delta["cosine"] > .99 and delta["min_cosine"] > .97):
++        raise ValueError("Insufficient optimizer agreement")
++
++
++def analyze(reference, candidate, precision=None):
++    base, parent, _ = read(reference)
++    setup, groups, rows = read(candidate)
++    if base["arm"] != "parent" or any(setup[k] != base[k] for k in ("gpu", "torch", "corpus")):
++        raise ValueError("Hardware or reference mismatch")
++    comparisons = {r["anchor"]: summary(r) for r in rows if r["kind"] == "comparison"}
++    if set(comparisons) != STATES:
++        raise ValueError("Missing comparisons")
++    for step in STATES:
++        entry = groups[step]
++        if entry["inputs"] != parent[step]["inputs"]:
++            raise ValueError("Unmatched data, sampler, vocabulary or supervision")
++        comparisons[step].update(loss_delta=entry["loss"] - parent[step]["loss"],
++                                 parent_median=parent[step]["median"], measured=entry)
++    audit = {r["anchor"]: r for r in rows if r["kind"] == "validation"}
++    shadow = next((r for r in rows if r["kind"] == "shadow"), None)
++    projected = forecast(groups, shadow, audit, parent) if shadow and audit else None
++    evidence = {}
++    if setup["arm"] in tc.SINGLE_DECODER:
++        if precision is None:
++            raise ValueError("Missing --precision FP32-head evidence")
++        evidence = dict(precision=precision_report(precision, setup, groups, rows),
++                        precision_sha256=sha256_file(precision))
++    return dict(**evidence, setup=setup, parent_sha256=sha256_file(reference), candidate_sha256=sha256_file(candidate),
++                comparisons=comparisons, validation=audit, shadow=shadow, forecast=projected,
++                elapsed_seconds=rows[-1]["seconds"])
++
++
++def prepare(report, project, out, horizon):
++    project, out = project.resolve(), out.resolve()
++    data = project / "data/ultrafineweb_3b"
++    parent = project / "runs/track_c_temporary_multitoken"
++    if out.exists():
++        raise FileExistsError(out)
++    setup = report["setup"]
++    arm = setup["arm"]
++    cost = report["forecast"]
++    modern = arm in tc.SINGLE_DECODER
++    expected = STATES | {9000} if modern else STATES
++    if (arm not in tc.ACCEL_PROFILES or set(report["validation"]) != expected - {0}
++            or not cost or horizon not in cost["inclusive_seconds"]
++            or cost["inclusive_seconds"][horizon] > tc.MTP_RUNTIME):
++        raise ValueError("An audited, affordable accelerator profile is required")
++    if (sha256_file(data / tc.MANIFEST) != CORPUS
++            or sha256_file(parent / "metrics.jsonl") != HEALTHY_LOG
++            or sha256_file(parent / "gate-reference.json") != tc.MTP_GATE_SHA
++            or sha256_file(parent / "preflight.json") != PARENT_PREFLIGHT):
++        raise ValueError("Unexpected corpus or healthy reference")
++    history = tc.events(parent)
++    matched = {r["step"]: r["loss"] for r in history if r["event"] == "validation"
++               and r["full_vocabulary"] and r["eligible"]}
++    if ({k: matched[k] for k in WINDOW_REFERENCE} != WINDOW_REFERENCE
++            or any(abs(report["validation"][a]["ce"] - matched[a]) > 1.e-6 for a in expected - {0, 4738})):
++        raise ValueError("Ordinary frozen scores changed")
++    sources = {f: sha256_file(ROOT / f) for f in sorted(tc.training_sources(True, True))}
++    if (any(setup["sources"].get(k) != v for k,v in sources.items())
++            or setup["verifier"] != sha256_file(ROOT / "scripts/check_acceleration.py")):
++        raise ValueError("Recheck changed training sources on the allocated card")
++    if report["shadow"]["actual_delta"]["tensors"] != 239:
++        raise ValueError("Incomplete optimizer audit")
++    lock = dict(execution=tc.execution_profile(SimpleNamespace(accelerator=arm)), sources=sources,
++                reference_ce={str(k): v for k, v in WINDOW_REFERENCE.items()}, margin=WINDOW_MARGIN)
++    if modern:
++        if setup["precision_verifier"] != sha256_file(ROOT / "scripts/precision_reference.py"):
++            raise ValueError("Changed precision verifier")
++        require_healthy(report["precision"], report["validation"], report["shadow"])
++        lock["recipe"] = tc.DENSE_RECIPE
++    receipt = dict(acceleration=lock, horizon=horizon, gate_reference_sha256=tc.MTP_GATE_SHA,
++                   steady_seconds=cost["steady_seconds"], measurement_sha256=report["candidate_sha256"],
++                   reference_sha256=report["parent_sha256"], gpu=setup["gpu"],
++                   forecast_seconds=cost["inclusive_seconds"][horizon])
++    if modern:
++        receipt["precision_sha256"] = report["precision_sha256"]
++    command = ["bash", "scripts/train.sh", "--track-c", "--normuon", "--future-supervision", "candidate",
++               "--range-scaled-mlp", "--accelerator", arm, "--dense-endpoint", str(horizon)]
++    proposal = dict(track="C", state="prepared", foundation_revision=FOUNDATION,
++                    candidate_revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
++                    research_goal_ce=3., hard_limit_seconds=tc.MTP_RUNTIME,
++                    initialization="scratch", horizon=horizon, logical_targets=163840*horizon,
++                    first_exact_update=horizon-2750+1, first_mixed_update=9156,
++                    first_ordinary_update=3000, acceleration_reference="3fd82262e712a847f7a1f8011862164c9c6a2fec",
++                    auxiliary_events=[489707143, 244361269], seed=1337, trainable_parameters=146496016,
++                    auxiliary_parameters=0, corpus_manifest_sha256=CORPUS, cwd=str(ROOT),
++                    environment=dict(DATA_DIR=str(data), OUT_DIR=str(out), PYTHON=sys.executable, GPU_ID="0",
++                                     OMP_NUM_THREADS="4", TORCHINDUCTOR_COMPILE_THREADS="4"),
++                    command=command, acceleration=lock)
++    out.parent.mkdir(parents=True, exist_ok=True)
++    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
++        staged = Path(tmp) / "prepared"
++        staged.mkdir()
++        shutil.copyfile(parent / "gate-reference.json", staged / "gate-reference.json")
++        tc.write_json(staged / "preflight.json", receipt)
++        tc.write_json(staged / "experiment.json", proposal)
++        staged.rename(out)
++    return out
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--reference", type=Path, required=True, help="Healthy fixed-state JSONL")
++    parser.add_argument("--candidate", type=Path, required=True, help="Candidate fixed-state JSONL")
++    parser.add_argument("--precision", type=Path, help="Independent FP32-head JSONL")
++    parser.add_argument("--project", type=Path)
++    parser.add_argument("--out", type=Path)
++    parser.add_argument("--horizon", type=int)
++    args = parser.parse_args()
++    report = analyze(args.reference, args.candidate, args.precision)
++    if args.out or args.project or args.horizon:
++        if not (args.out and args.project and args.horizon):
++            parser.error("Preparation takes --project, --out and --horizon together")
++        print(prepare(report, args.project, args.out, args.horizon))
++    else:
++        print(json.dumps(report, allow_nan=False, indent=2))
+diff --git b/scripts/prepare_range_window.py b/scripts/prepare_range_window.py
+new file mode 100644
+index 0000000..4266afb
+--- /dev/null
++++ b/scripts/prepare_range_window.py
+@@ -0,0 +1,75 @@
++"""Prepare immutable inputs and a launch manifest for the matched window. Does not launch a job."""
++import argparse
++import json
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import tempfile
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++import track_c as tc
++from future_run import WINDOW_MARGIN, WINDOW_REFERENCE
++from validation_reference import sha256_file
++
++FOUNDATION = "0f486f830212c91d18d0509df7aaa014ee5eb0e5"
++PARENT_PREFLIGHT = "71eefb694fef4adff30c6fb76fd7fa27cce203c7a032cb0dc80837b0148dcd80"
++CORPUS = "84c04b007c58caad8626253ddc00f8c24b20119b619c74931d212a50a5db47fa"
++
++
++def prepare(project, out):
++    project, out = project.resolve(), out.resolve()
++    data = project / "data/ultrafineweb_3b"
++    parent = project / "runs/track_c_temporary_multitoken"
++    anchor = parent / "milestone_3000.pt"
++    if out.exists():
++        raise FileExistsError(f"Choose a fresh output directory: {out}")
++    if (sha256_file(data / tc.MANIFEST) != CORPUS or sha256_file(anchor) != tc.MTP_PREFIX_SHA
++            or sha256_file(parent / "gate-reference.json") != tc.MTP_GATE_SHA
++            or sha256_file(parent / "preflight.json") != PARENT_PREFLIGHT):
++        raise ValueError("Parent checkpoint, data manifest or gate evidence differs from the verified study")
++    history = tc.events(parent)
++    matched = {r["step"]: r["loss"] for r in history if r["event"] == "validation"
++               and r["step"] in WINDOW_REFERENCE and r["full_vocabulary"] and r["eligible"]}
++    saved = next(r for r in history if r["event"] == "checkpoint" and "milestone_3000.pt" in r["roles"])
++    if (matched != WINDOW_REFERENCE or saved["seconds"] != tc.MTP_PREFIX_SECONDS
++            or saved["consumed_tokens"] != 491520000):
++        raise ValueError("Original frozen validation results or prefix accounting do not match")
++    sources = {f: sha256_file(ROOT / f) for f in sorted(tc.training_sources(True, True))}
++    lock = dict(execution=tc.RANGE_PROFILE, stop_update=4250, parent_sha256=tc.MTP_PREFIX_SHA,
++                reference_ce={str(k): v for k, v in matched.items()}, margin=WINDOW_MARGIN, sources=sources)
++    rates = json.loads((parent / "preflight.json").read_text())["steady_seconds"]
++    preflight = dict(range_window=lock, horizon=9250, gate_reference_sha256=tc.MTP_GATE_SHA,
++                     steady_seconds=rates, rates_provenance="Healthy parent forecast floor; candidate whole-update cost unmeasured")
++    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
++    command = ["bash", "scripts/train.sh", "--track-c", "--normuon", "--future-supervision", "candidate",
++               "--dense-endpoint", "9250", "--range-scaled-mlp", "--branch-from", str(anchor),
++               "--stop-after-update", "4250"]
++    proposal = dict(track="C", state="prepared", foundation_revision=FOUNDATION,
++                    candidate_revision=revision, research_goal_ce=3.0, runtime_aim_seconds=21600,
++                    hard_limit_seconds=tc.FUTURE_LIMIT_SECONDS, parent_run=tc.MTP_PREFIX_RUN,
++                    inherited_seconds=tc.MTP_PREFIX_SECONDS, inherited_targets=491520000,
++                    inherited_auxiliary_events=[489707143, 244361269], new_targets=204800000,
++                    new_auxiliary_events=[0, 0], total_logical_targets=696320000, seed=1337,
++                    trainable_parameters=146496016, auxiliary_parameters=0, corpus_manifest_sha256=CORPUS,
++                    native_validation="128 x 2048 frozen, full vocabulary", cwd=str(ROOT),
++                    environment=dict(DATA_DIR=str(data), OUT_DIR=str(out), PYTHON=sys.executable, GPU_ID="0"),
++                    command=command, window=lock)
++    out.parent.mkdir(parents=True, exist_ok=True)
++    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
++        staged = Path(tmp) / "prepared"
++        staged.mkdir()
++        shutil.copyfile(parent / "gate-reference.json", staged / "gate-reference.json")
++        tc.write_json(staged / "preflight.json", preflight)
++        tc.write_json(staged / "experiment.json", proposal)
++        staged.rename(out)
++    return out
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--project", type=Path, required=True, help="Checkout holding the original data and runs")
++    parser.add_argument("--out", type=Path, required=True, help="Fresh candidate run directory")
++    args = parser.parse_args()
++    print(prepare(args.project, args.out))
+diff --git b/scripts/run_future_supervision.py b/scripts/run_future_supervision.py
+new file mode 100644
+index 0000000..63a8588
+--- /dev/null
++++ b/scripts/run_future_supervision.py
+@@ -0,0 +1,168 @@
++"""Own the persistent candidate, its recovery and its conditional matched control."""
++import argparse
++import fcntl
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import time
++
++ROOT=Path(__file__).resolve().parents[1]
++sys.path.insert(0,str(ROOT))
++import track_c as tc
++from validation_reference import sha256_file
++
++GPU = os.environ.get("MINIPLE_GPU_UUID", "")
++
++
++def gpu_idle():
++    uuid=subprocess.check_output(["nvidia-smi","-i","0","--query-gpu=uuid","--format=csv,noheader"],text=True).strip()
++    busy=subprocess.check_output(["nvidia-smi","-i",GPU,"--query-compute-apps=pid","--format=csv,noheader"],text=True).strip()
++    if uuid != GPU or busy:
++        raise RuntimeError(f"Allocated GPU unavailable, detected {uuid}, compute PIDs {busy}")
++
++
++def recovery_state(out):
++    import torch
++    identity=(out/"run_id").read_text().strip()
++    paths=[out/"latest.pt", out/"target.pt", *out.glob("milestone_*.pt"),out/"mix_start.pt",
++           *out.glob("partial_*.pt"),out/"research_goal.pt"]
++    best, high=None,-1
++    for p in paths:
++        if p.is_file():
++            ck=torch.load(p,weights_only=False,map_location="cpu",mmap=True)
++            state=ck["track_c"]
++            if state["run_id"] != identity or state["completed_updates"] != ck["step"]+1:
++                raise ValueError(f"Foreign or invalid restart state {p}")
++            if state["completed_updates"]>high:
++                best,high=p,state["completed_updates"]
++            del ck
++    if best is None:
++        raise RuntimeError("No published recovery checkpoint")
++    return best
++
++
++def published_result(out):
++    events = tc.events(out)
++    finished = next((v for v in reversed(events) if v["event"] == "future_supervision_finish"), None)
++    if finished is None:
++        return None
++    step = finished["step"]
++    val = next(v for v in reversed(events) if v["event"] == "validation" and v["step"] == step)
++    save = next(v for v in reversed(events) if v["event"] == "checkpoint" and v["step"] == step)
++    path = out / f"partial_{step}.pt"
++    if not path.is_file() or path.name not in save["roles"]:
++        raise RuntimeError("Missing published endpoint")
++    start = next(r for r in events if r["event"] == "start")
++    inherited_tokens = start["tokens"]
++    inherited_time = start.get("schedule", {}).get(
++        "inherited_process_seconds", tc.SHORT_PREFIX_SECONDS if inherited_tokens else 0.0)
++    seconds, issued, aux2, aux3 = 0.0, 0, 0, 0
++    to_save = None
++    torn = False
++    for attempt in (out / "attempts.jsonl").read_text().splitlines():
++        sid = json.loads(attempt)["segment"]
++        segment = out / "segments" / sid
++        if sid == save["segment"]:
++            to_save = inherited_time + seconds + save["seconds"]
++        seconds += json.loads((segment / "exit.json").read_text())["seconds"]
++        journal = segment / "training-exposures.tsv"
++        if journal.exists():
++            with journal.open() as stream:
++                for line in stream:
++                    if not line.endswith("\n"):
++                        torn = True
++                    elif line.startswith("issue\t"):
++                        _, _, n, a, b = line.split()
++                        issued += int(n)
++                        aux2 += int(a)
++                        aux3 += int(b)
++    if save["consumed_tokens"] is not None and (torn or issued + inherited_tokens != save["consumed_tokens"]):
++        raise ValueError("Measured exposure count disagrees with trainer accounting")
++    train = next(r for r in reversed(events) if r["event"] == "train" and r["step"] == step)
++    summary = dict(reason=finished["reason"], step=step, ce=val["loss"], eligible=val["eligible"],
++                   inclusive_seconds_to_save=to_save, own_process_seconds=seconds,
++                   inherited_process_seconds=inherited_time, checkpoint=path.name, sha256=sha256_file(path),
++                   consumed_tokens=save["consumed_tokens"], charged_token_bound=save["charged_tokens"],
++                   logical_targets=save["tokens"], inherited_targets=inherited_tokens,
++                   issued_new_target_visits=issued, issued_auxiliary_events=[aux2, aux3],
++                   torn_journal=torn, logical_auxiliary_events=[train["logical_second_events"],
++                                                               train["logical_third_events"]],
++                   source_positions=save["source_positions"])
++    tc.write_json(out / "outcome.json", summary)
++    return summary
++
++
++def run_arm(out, project, mode, horizon):
++    attempts = out / "attempts.jsonl"
++    finished = published_result(out)
++    if finished is not None:
++        return finished
++    for retry in range(2):
++        gpu_idle()
++        cmd=["bash","scripts/train.sh","--track-c","--normuon","--future-supervision",mode,
++             "--dense-endpoint",str(horizon)]
++        if attempts.exists():
++            cmd+=["--resume",str(recovery_state(out))]
++        elif mode=="control":
++            cmd+=["--branch-from",str(project/"runs/exp_1_3_normuon/partial_6000.pt")]
++        env=dict(os.environ,PYTHON=sys.executable,GPU_ID="0",OUT_DIR=str(out),
++                 DATA_DIR=str(project/"data/ultrafineweb_3b"),OMP_NUM_THREADS="4",TORCHINDUCTOR_COMPILE_THREADS="4")
++        with (out/"launch.log").open("a") as log:
++            print("Command",json.dumps(cmd),"UTC epoch",time.time(),file=log,flush=True)
++            rc=subprocess.call(cmd,env=env,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT)
++        if rc==0:
++            # Finalization is read-only and uses the trainer's durable receipt.
++            finished = published_result(out)
++            if finished is None:
++                raise RuntimeError("Trainer exited without a scientific stop decision")
++            return finished
++        # Retry once for a terminated worker with a closed segment clock and a
++        # durable anchor; scientific/numerical errors and the hard budget stop propagate.
++        if rc not in (137,143,-9,-15) or retry or not attempts.exists():
++            raise RuntimeError(f"{mode} launcher exited {rc}; evidence retained")
++        sid=json.loads(attempts.read_text().splitlines()[-1])["segment"]
++        if not (out/"segments"/sid/"exit.json").is_file():
++            raise RuntimeError("Cannot charge the interrupted process")
++    raise RuntimeError("Recovery attempts exhausted")
++
++
++def main():
++    parser=argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("project",type=Path)
++    args=parser.parse_args()
++    project=args.project.resolve()
++    out=project/"runs/track_c_temporary_multitoken"
++    with (out/"study.lock").open("a") as lock:
++        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
++        receipt=json.loads((out/"preflight.json").read_text())
++        horizon=receipt["horizon"]
++        if horizon not in (8750,9250):
++            raise ValueError("No feasible locked horizon")
++        proposal=json.loads((out/"experiment.json").read_text())
++        rev=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
++        if (proposal["candidate_revision"]!=rev or proposal["optimization_endpoint_update"]!=horizon
++                or proposal["preflight_sha256"]!=sha256_file(out/"preflight.json")
++                or subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT)):
++            raise ValueError("Study source or locked proposal differs from launch")
++        result=run_arm(out,project,"candidate",horizon)
++        run_control=(horizon==9250 and result["eligible"] and result["ce"]<3.101557359099388
++                     and result["reason"] in ("planned_endpoint","research_goal"))
++        decision=dict(candidate=result,launch_control=run_control)
++        tc.write_json(out/"comparison-decision.json",decision)
++        if run_control:
++            control=out.parent/"track_c_temporary_multitoken_control"
++            control.mkdir(exist_ok=True)
++            if not (control/"experiment.json").exists():
++                for fname in ("preflight.json","gate-reference.json"):
++                    shutil.copy2(out/fname,control/fname)
++                tc.write_json(control/"experiment.json",dict(proposal,arm="ordinary matched horizon",parent_sha256=tc.SHORT_PARENT_SHA))
++            elif json.loads((control/"experiment.json").read_text()).get("preflight_sha256") != proposal["preflight_sha256"]:
++                raise ValueError("Existing comparator belongs to a different study")
++            decision["control"]=run_arm(control,project,"control",horizon)
++        tc.write_json(out/"comparison-decision.json",decision)
++
++if __name__=="__main__":
++    main()
+diff --git b/scripts/time_future_supervision.py b/scripts/time_future_supervision.py
+new file mode 100644
+index 0000000..c340b50
+--- /dev/null
++++ b/scripts/time_future_supervision.py
+@@ -0,0 +1,188 @@
++"""Measure paired complete updates and fix the six-hour horizon before scratch training."""
++import argparse
++import json
++import statistics
++import subprocess
++import sys
++import time
++from pathlib import Path
++from types import SimpleNamespace
++
++import numpy as np
++import torch
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++import future_supervision as fs
++import track_c as tc
++from model import MiniPLEConfig
++from sampled_softmax import CandidateBuilder
++from train import MemmapTokenLoader, autocast_context, compile_training_model, evaluate, make_optimizer
++from validation_reference import sha256_file
++
++
++def check_head(device):
++    # Repeated real word IDs exercise both sides of the tied head's sparse gradient.
++    gen = torch.Generator(device=device).manual_seed(1337)
++    n, t, d, v = 4, 97, 640, 512
++    h = torch.randn(n, t, d, generator=gen, device=device, dtype=torch.bfloat16).requires_grad_()
++    w = (torch.randn(v, d, generator=gen, device=device) * 0.02).requires_grad_()
++    y = torch.randint(v, (n,t), generator=gen, device=device)
++    y[:, 2::5] = 3
++    global_y = y.cpu().numpy().copy()
++    global_y[0, 5] = fs.BOS
++    a, _ = fs.coefficients(global_y, 0.5, 0.25)
++    a = fs.to_device(a, device)
++    wm = w.to(torch.bfloat16)
++    model = fs.FutureSupervisionModel.__new__(fs.FutureSupervisionModel)
++    torch.nn.Module.__init__(model)
++    from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
++    model._liger_ce = LigerFusedLinearCrossEntropyLoss()
++    with autocast_context(device,torch.bfloat16):
++        loss = model._liger_linear_ce(wm, h.reshape(-1,d), y.flatten()) + fs.sparse_correction(h, wm, y, a)
++    grads = torch.autograd.grad(loss, (h,w))
++    logits = h.float() @ wm.float().T
++    logp = logits.log_softmax(-1)
++    target_loss = lambda lab: -logp.gather(-1, lab.unsqueeze(-1)).squeeze(-1)
++    ref = ((1-a[0]-a[1])*target_loss(y) + a[0]*target_loss(y.roll(-1,1))
++           + a[1]*target_loss(y.roll(-2,1))).mean()
++    refgrads = torch.autograd.grad(ref, (h,w))
++    relative = [float((g.float()-r.float()).norm()/r.float().norm()) for g,r in zip(grads,refgrads)]
++    error = abs(float(loss.detach()-ref.detach()))
++    if max(relative) > 0.02 or error > 0.006:
++        raise ValueError(f"BF16 fused gradient/CE mismatch: {relative}, {error}")
++    return dict(loss=float(loss.detach()), explicit=float(ref.detach()), absolute_loss_error=error,
++                relative_hidden_gradient_error=relative[0], relative_weight_gradient_error=relative[1])
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("project", type=Path)
++    parser.add_argument("out", type=Path)
++    parser.add_argument("--confirm-cost", action="store_true",
++                        help="Measure the final logging/tied-head return path, retaining the initial cold costs")
++    args = parser.parse_args()
++    base, out = args.project, args.out
++    data = base / "data/ultrafineweb_3b"
++    panel = base / "runs/track_c_passage_readout/geometry-panels.json"
++    offsets = fs.panel_offsets(panel, data)
++    ck = base / "runs/exp_1_3_normuon/partial_6000.pt"
++    if sha256_file(ck) != tc.SHORT_PARENT_SHA:
++        raise ValueError("Reference checkpoint mismatch")
++    device = torch.device("cuda")
++    torch.manual_seed(1337)
++    torch.set_float32_matmul_precision("high")
++    torch.backends.cuda.matmul.allow_tf32 = True
++    torch.backends.cudnn.allow_tf32 = True
++    dtype = torch.bfloat16
++    receipt = dict(revision=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
++                   source_sha256=sha256_file(Path(fs.__file__)), parent_sha256=tc.SHORT_PARENT_SHA,
++                   gpu=subprocess.check_output(["nvidia-smi","--query-gpu=name,uuid,power.limit,driver_version",
++                                                "--format=csv,noheader"],text=True).strip(),
++                   bf16_gradient_check=check_head(device))
++    state = torch.load(ck, map_location="cpu", weights_only=False)
++    cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
++    raw = fs.FutureSupervisionModel(cfg).to(device)
++    raw.load_state_dict(state["model"])
++    opt = make_optimizer(raw, SimpleNamespace(**state["args"]), device)
++    opt.load_state_dict(state["optimizer"])
++    del state
++    if args.confirm_cost:
++        initial = json.loads((out/"initial-preflight.json").read_text())
++        if initial["gate_reference_sha256"] != sha256_file(out/"gate-reference.json"):
++            raise ValueError("Initial reference receipt changed")
++        fixed_eval_s = initial["fixed_evaluation_seconds"]
++        panel_s = initial["panel_seconds"]
++        panel_value = initial["panel_reference_ce"]
++    else:
++        val = MemmapTokenLoader(data/"val_l2.bin", 20, 2048, device, 1387)
++        start = time.perf_counter()
++        frozen = evaluate(raw, val, 128, device, dtype)
++        fixed_eval_s = time.perf_counter()-start
++        if abs(frozen - fs.REFERENCE_GRID[6000]) > 2e-5:
++            raise ValueError(f"Reference frozen CE mismatch: {frozen}")
++        start = time.perf_counter()
++        panel_value = fs.panel_ce(raw, data, offsets, device, dtype)
++        panel_s = time.perf_counter() - start
++        gate = dict(parent_sha256=tc.SHORT_PARENT_SHA, grid_ce=fs.REFERENCE_GRID, reproduced_frozen=frozen,
++                    panel_sha256=fs.PANEL_SHA, split=fs.GATE_SPLIT, offsets=offsets, panel_ce=panel_value,
++                    corpus_manifest_sha256=sha256_file(data/tc.MANIFEST), rows=256, context=2048, batch=20)
++        tc.write_json(out/"gate-reference.json",gate)
++    receipt.update(parameters=raw.num_parameters(), fixed_evaluation_seconds=fixed_eval_s,
++                   panel_seconds=panel_s, panel_reference_ce=panel_value,
++                   gate_reference_sha256=sha256_file(out/"gate-reference.json"))
++    model = compile_training_model(raw, "max-autotune-no-cudagraphs")
++    loader = MemmapTokenLoader(data/"stage1_l2.bin",20,2048,device,1347)
++    builder = CandidateBuilder(32768)
++    attempts = []
++    # Each pair reuses its exact stream offset and candidate sweep. Weights only
++    # serve for timing in this disposable process. Production starts from seed 1337.
++    blocks = (0, 1200, 250, 2250, 700, 1800, 1100, 2750, 125, 2325)
++    if args.confirm_cost:
++        blocks = (0, 1200, 250, 2250, 700, 1800, 1100, 2750)
++    journal = (out/"cost-confirmation-exposures.tsv").open("x",buffering=1) if args.confirm_cost else None
++    for i, original in enumerate(blocks):
++        for mode in (("ordinary","future") if i%2 == 0 else ("future","ordinary")):
++            loader.reset(original*163840)
++            builder.load_state_dict({"sweep_offset": (original * 20011) % 32768})
++            weights = fs.future_weights(original+1) if mode=="future" else (0.,0.)
++            torch.cuda.synchronize()
++            start = time.perf_counter()
++            counts = [0,0]
++            sizes = []
++            def record(tokens, events):
++                journal.write(f"issue\t{original+1}\t{tokens}\t{events[0]}\t{events[1]}\n")
++            hook = record if journal is not None and mode == "future" else None
++            hard_accum = torch.zeros((),device=device)
++            for _ in range(4):
++                loss, width, n, _, hard = fs.sampled_batch(model,loader,builder,10240,device,dtype,weights,hook)
++                if hook is not None:
++                    hard_accum.add_(hard.float()/4)
++                (loss / 4).backward()
++                counts = [a+b for a,b in zip(counts,n)]
++                sizes.append(width)
++            norm = torch.nn.utils.clip_grad_norm_(raw.parameters(),1.,foreach=True,error_if_nonfinite=True)
++            opt.step()
++            opt.zero_grad(set_to_none=True)
++            torch.cuda.synchronize()
++            if hook is not None:
++                journal.write(f"done\t{original+1}\n")
++            sec = time.perf_counter()-start
++            rec = dict(index=i,source_update=original+1,mode=mode,seconds=sec,widths=sizes,
++                       ordinary_targets=163840,auxiliary_events=counts,grad_norm=float(norm))
++            attempts.append(rec)
++            print(json.dumps(rec),flush=True)
++            progress = "cost-confirmation-progress.json" if args.confirm_cost else "preflight-progress.json"
++            tc.write_json(out/progress,attempts)
++    # First pair compiles both training graphs; second pair stabilizes clocks.
++    diffs=[]
++    for i in range(2,len(blocks)):
++        p={r["mode"]:r["seconds"] for r in attempts if r["index"]==i}
++        diffs.append(p["future"]-p["ordinary"])
++    cold={r["mode"]:r["seconds"] for r in attempts if r["index"]==0}
++    steady={k:statistics.median(r["seconds"] for r in attempts if r["index"]>=2 and r["mode"]==k)
++            for k in ("ordinary","future")}
++    # Conservatively charge the entire measured new cold graph above steady
++    # in addition to the old inclusive receipt. No credit for fewer launches.
++    cold_extra=max(0.,cold["future"]-steady["future"])
++    if args.confirm_cost:
++        cold_extra = max(cold_extra, initial["cold_increment_seconds"])
++    premium=max(0.,float(np.quantile(diffs,.75)),statistics.mean(diffs))
++    projections={str(h):20310.822057+(h-8750)*max(2.128,steady["ordinary"])+3000*premium
++                 +cold_extra+panel_s+(h-8750)/250*fixed_eval_s+20. for h in (8750,9250)}
++    horizon=next((h for h in (9250,8750) if projections[str(h)]<=fs.LIMIT_SECONDS),None)
++    receipt.update(timing=attempts,paired_seconds=diffs,steady_seconds=steady,
++                   paired_mean_seconds=statistics.mean(diffs),charged_per_treated_update=premium,
++                   cold_increment_seconds=cold_extra,projections_seconds=projections,
++                   horizon=horizon,planning_ceiling_seconds=fs.LIMIT_SECONDS,
++                   peak_allocated_bytes=torch.cuda.max_memory_allocated(),peak_reserved_bytes=torch.cuda.max_memory_reserved(),
++                   research_training_exposures=sum(r["ordinary_targets"] for r in attempts),
++                   auxiliary_events=[sum(r["auxiliary_events"][j] for r in attempts) for j in (0,1)])
++    if args.confirm_cost:
++        receipt["initial_preflight_sha256"] = sha256_file(out/"initial-preflight.json")
++        receipt["initial_research_exposures"] = initial["research_training_exposures"]
++        receipt["confirmation_cache"] = "isolated first preflight cache, initial cold increment retained"
++    tc.write_json(out/"preflight.json",receipt)
++    print("Selected horizon",horizon,"projected inclusive seconds",projections,flush=True)
++
++if __name__=="__main__":
++    main()
+diff --git a/scripts/track_c_launch.py b/scripts/track_c_launch.py
+index 80e97d3..81d8e1f 100644
+--- a/scripts/track_c_launch.py
++++ b/scripts/track_c_launch.py
+@@ -57,7 +57,21 @@ def query(*command):
+     return subprocess.check_output(command, cwd=ROOT, text=True).strip()
+ 
+ 
++def checkpoint_capacity(out):
++    # Keep 3000/4000/4250/6000, mix start, a target, a recovery
++    # and a staging file. Multiple roles at one update are hard links.
++    # Count existing immutable saves only once on an exact resume.
++    kept = {p.stat().st_ino for p in out.glob("*.pt")
++            if p.name.startswith("milestone_") or p.name in ("mix_start.pt", "target.pt")}
++    required = (8 - min(len(kept), 6)) * 1_407_761_200 + 2**30
++    if shutil.disk_usage(out).free < required:
++        raise OSError(f"Insufficient checkpoint space. Need {required / 2**30:.2f} GiB free in {out}")
++    return required
++
++
+ def launch(out, data, command):
++    if "--accelerator" in command:
++        checkpoint_capacity(out)
+     segment = uuid.uuid4().hex
+     directory = out / "segments" / segment
+     directory.mkdir(parents=True)
+@@ -116,7 +130,22 @@ def launch(out, data, command):
+         env["MINIPLE_LAUNCH_NS"] = str(start)
+         rc = 1
+         try:
+-            rc = subprocess.call(command, env=env)
++            if "--future-supervision" in command:
++                from track_c import FUTURE_LIMIT_SECONDS, MTP_RUNTIME, future_prefix_seconds
++                mode = command[command.index("--future-supervision")+1]
++                prior = future_prefix_seconds(out, mode, "--range-scaled-mlp" in command)
++                for item in (out/"attempts.jsonl").read_text().splitlines():
++                    sid = json.loads(item)["segment"]
++                    if sid != segment:
++                        prior += json.loads((out/"segments"/sid/"exit.json").read_text())["seconds"]
++                limit = MTP_RUNTIME if "--accelerator" in command else FUTURE_LIMIT_SECONDS
++                remaining = limit - prior - (time.monotonic_ns()-start)/1e9
++                try:
++                    rc = subprocess.call(command, env=env, timeout=max(0.0, remaining))
++                except subprocess.TimeoutExpired:
++                    rc = 124
++            else:
++                rc = subprocess.call(command, env=env)
+         finally:
+             end = time.monotonic_ns()
+             write_json(directory / "exit.json", dict(start_unix=start_wall, end_unix=time.time(),
+diff --git a/scripts/train.sh b/scripts/train.sh
+index cc8b8a0..32109a8 100644
+--- a/scripts/train.sh
++++ b/scripts/train.sh
+@@ -25,6 +25,14 @@ original=("$@")
+ while (( $# )); do
+   case "$1" in
+     --track-c) track=1 ;;
++    --normuon|--short-dense|--range-scaled-mlp) ;;
++    --future-supervision|--dense-endpoint|--accelerator)
++      key="$1"; shift; value="${1:?missing option value}"
++      case "$key:$value" in
++        --future-supervision:candidate|--future-supervision:control|--dense-endpoint:8750|--dense-endpoint:9250|--accelerator:phased|--accelerator:continuous|--accelerator:fp16) ;;
++        --dense-endpoint:*) [[ "$value" =~ ^[1-9][0-9]{3,4}$ ]] && (( value >= 9250 && value <= 12500 && value % 250 == 0 )) || exit 2 ;;
++        *) echo "Unsupported study option $key $value" >&2; exit 2 ;;
++      esac ;;
+     --resume|--branch-from|--stop-after-update|--resume=*|--branch-from=*|--stop-after-update=*)
+       key="${1%%=*}"
+       if [[ "$1" == *=* ]]; then value="${1#*=}"; else shift; value="${1:?missing option value}"; fi
+diff --git b/scripts/verify_range_checkpoint.py b/scripts/verify_range_checkpoint.py
+new file mode 100644
+index 0000000..1a8eaa8
+--- /dev/null
++++ b/scripts/verify_range_checkpoint.py
+@@ -0,0 +1,210 @@
++"""Compare gradients at the trusted fixed MTP anchor on cropped CPU or full-shape RTX 3090 inputs."""
++import argparse
++from contextlib import nullcontext
++import hashlib
++import json
++import math
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import tempfile
++import time
++from unittest.mock import patch
++
++import torch
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++import future_supervision as fs
++import track_c as tc
++import train
++from future_run import FutureRun
++from model import MiniPLEConfig
++from range_execution import RangeScaledTrainingModel, decoder_math
++from sampled_softmax import CandidateBuilder
++from validation_reference import sha256_file
++
++
++def compare(reference, model):
++    metrics = {}
++    totals = [0., 0., 0., 0.]
++    for name, p in model.named_parameters():
++        a = reference.pop(name).reshape(-1)
++        b = p.grad.detach().cpu().reshape(-1)
++        # Bound temporary memory even for the full PLE table.
++        aa = bb = ab = dd = 0.
++        for start in range(0, a.numel(), 1 << 20):
++            x = a[start:start + (1 << 20)].double()
++            y = b[start:start + (1 << 20)].double()
++            aa += torch.dot(x, x).item()
++            bb += torch.dot(y, y).item()
++            ab += torch.dot(x, y).item()
++            dd += (x - y).square().sum().item()
++        if not math.isfinite(aa + bb + ab + dd) or min(aa, bb) <= 0:
++            raise ValueError(f"Nonfinite or missing gradient: {name}")
++        metrics[name] = dict(cosine=ab / math.sqrt(aa * bb), relative_l2=math.sqrt(dd / aa))
++        for i, v in enumerate((aa, bb, ab, dd)):
++            totals[i] += v
++    aa, bb, ab, dd = totals
++    worst = min(metrics, key=lambda k: metrics[k]["cosine"])
++    return dict(parameter_tensors=len(metrics), reference_norm=math.sqrt(aa), candidate_norm=math.sqrt(bb),
++                cosine=ab / math.sqrt(aa * bb), relative_l2=math.sqrt(dd / aa),
++                worst_tensor=worst, worst=metrics[worst],
++                block7_sink=metrics["blocks.7.attn.sink_logits"],
++                last_layer={k: v for k, v in metrics.items() if k.startswith("blocks.17.")})
++
++
++def inspect(project, plan, scratch, device):
++    production = device.type == "cuda"
++    hardware = None
++    if production:
++        from scripts.run_future_supervision import GPU, gpu_idle
++        gpu_idle()
++        hardware = subprocess.check_output(["nvidia-smi", "-i", GPU,
++            "--query-gpu=name,uuid,power.limit,driver_version", "--format=csv,noheader"], text=True).strip()
++    parent = project / "runs/track_c_temporary_multitoken"
++    data = project / "data/ultrafineweb_3b"
++    original = json.loads((parent / "environment-at-launch.json").read_text())
++    command = original["command"]
++    anchor = parent / "milestone_3000.pt"
++    argv = command[command.index("train.py"):] + ["--out-dir", str(scratch), "--data-dir", str(data),
++              "--range-scaled-mlp", "--branch-from", str(anchor), "--stop-after-update", "4250"]
++    with patch.object(sys, "argv", argv):
++        args = train.parse_args()
++    sid = "fixed-weight-inspection"
++    seg = scratch / "segments" / sid
++    seg.mkdir(parents=True)
++    for artifact in ("preflight.json", "gate-reference.json"):
++        shutil.copyfile(plan / artifact, scratch / artifact)
++    sources = {f: sha256_file(ROOT / f) for f in tc.training_sources(True, True)}
++    tc.write_json(seg / "environment.json", dict(run_id=sid, command=argv, source_sha256=sources,
++                                                 corpus=json.loads((data / tc.MANIFEST).read_text())))
++    (scratch / "attempts.jsonl").write_text(json.dumps({"segment": sid}) + "\n")
++    with patch.dict(os.environ, MINIPLE_LAUNCH_NS=str(time.monotonic_ns()), MINIPLE_SEGMENT=sid):
++        meter = tc.RunMeter(args)
++    future = FutureRun(args, meter, data, train.load_metadata(data))
++    try:
++        ck = meter.load_checkpoint(args, anchor)
++        future.restore(ck["track_c"]["future_supervision"])
++    finally:
++        future.journal.close()
++    states = ck["loader_states"]
++    cfg = MiniPLEConfig.from_checkpoint(ck["model_config"])
++    if production:
++        if (torch.cuda.device_count() != 1 or "RTX 3090" not in torch.cuda.get_device_name(device)
++                or not torch.cuda.is_bf16_supported()):
++            raise ValueError("Select the allocated BF16-capable RTX 3090 for the full-shape probe")
++        torch.set_float32_matmul_precision("high")
++        torch.backends.cuda.matmul.allow_tf32 = True
++        torch.backends.cudnn.allow_tf32 = True
++    else:
++        cfg.attn_backend, cfg.loss_backend = "sdpa", "chunked"
++    model = fs.FutureSupervisionModel(cfg).to(device)
++    model.load_state_dict(ck["model"], strict=True)
++    opt = train.make_optimizer(model, args, device)
++    opt.load_state_dict(ck["optimizer"])
++    inherited = dict(step=meter.parent["step"], targets=meter.tokens, prefix_sha256=meter.parent["sha256"],
++                     prefix_seconds=tc.future_prefix_seconds(scratch, "candidate", True),
++                     auxiliary_events=[future.second, future.third], optimizer_version=ck["optimizer"]["muon_version"],
++                     optimizer_groups=[g["kind"] for g in opt.param_groups], normuon_state_entries=len(opt.state),
++                     adamw_state_entries=len(opt.adamw.state),
++                     empty_scaler=ck["scaler"] == {}, cuda_rng_present="cuda_rng" in ck,
++                     corpus_sha256=sha256_file(data / tc.MANIFEST), sweep_offset=states["sampled_softmax"]["sweep_offset"])
++    del ck
++    if not production:
++        del opt
++    loader = train.MemmapTokenLoader(data / "stage1_l2.bin", 20, 2048, torch.device("cpu"), args.seed + 10)
++    loader.load_state_dict(states["stage1"])
++    builder = CandidateBuilder(cfg.vocab_size)
++    builder.load_state_dict(states["sampled_softmax"])
++    inherited["source_start"] = loader.pos
++    batches, widths = [], []
++    digest = hashlib.sha256()
++    for _ in range(4):
++        x, y, full_y = loader.next_batch(return_cpu_targets=True)
++        words, positions, width = builder.build(10240, full_y)
++        for array in (full_y, words, positions):
++            digest.update(array.tobytes())
++        widths.append(width)
++        if not production:
++            x, y, positions = x[:1, :128], y[:1, :128], positions[:128]
++        batches.append((x.contiguous().to(device), y.contiguous().to(device),
++                        dict(sampled_candidates=torch.from_numpy(words).to(device),
++                             sampled_targets=torch.from_numpy(positions).to(device))))
++    if (fs.future_weights(3001) != (0., 0.) or widths != [10240] * 4 or inherited["step"] != 3000
++            or inherited["targets"] != 491520000 or inherited["auxiliary_events"] != [489707143, 244361269]):
++        raise ValueError("Unexpected checkpoint, supervision or candidate regime")
++
++    losses, timings = {}, {}
++    reference = {}
++    phases = ("parent", "candidate", "candidate_warm") if production else ("parent", "candidate")
++    for kind in phases:
++        model.train()
++        if kind == "parent":
++            runner = train.compile_training_model(model, args.compile_mode) if production else model
++        elif kind == "candidate":
++            if production:
++                model.zero_grad(set_to_none=True)
++                torch.cuda.empty_cache()
++            runner = RangeScaledTrainingModel(model, mode=args.compile_mode if production else None)
++        if production:
++            torch.cuda.synchronize(device)
++            torch.cuda.reset_peak_memory_stats(device)
++        start = time.perf_counter()
++        model.zero_grad(set_to_none=True)
++        values = []
++        with decoder_math() if production and kind != "parent" else nullcontext():
++            for x, y, kwargs in batches:
++                with torch.autocast(device.type, torch.bfloat16):
++                    loss = runner(x, y, **kwargs)
++                values.append(loss.detach())
++                (loss / 4).backward()
++        if production:
++            torch.cuda.synchronize(device)
++            timings[kind] = dict(seconds=time.perf_counter()-start, peak_allocated_bytes=torch.cuda.max_memory_allocated(device),
++                                 peak_reserved_bytes=torch.cuda.max_memory_reserved(device))
++        losses[kind] = [v.item() for v in values]
++        # Identical parent scoring route with and without the training-only flag.
++        model.eval()
++        with torch.no_grad(), torch.autocast(device.type, torch.bfloat16):
++            native = model(batches[0][0][:1, :128], batches[0][1][:1, :128]).item()
++        if kind == "parent":
++            native_parent = native
++            reference = {name: p.grad.detach().cpu() for name, p in model.named_parameters()}
++        elif native != native_parent:
++            raise ValueError("Raw evaluation differs at identical weights")
++    agreement = compare(reference, model)
++    method = ("RTX 3090, four complete 20 x 2048 microbatches, resident restored optimizer state, compiled BF16 parent and cold/warm compiled candidate"
++              if production else "CPU BF16 eager SDPA; production widths and weights; four ordered 1 x 128 row prefixes with negatives selected on complete 20 x 2048 batches")
++    return dict(method=method, device=str(device),
++                training_updates=0, torch=str(torch.__version__), parameters=model.num_parameters(), inherited=inherited,
++                batch_and_sampler_digest=digest.hexdigest(), sampled_widths=widths,
++                positions_per_fixed_weight_readout=sum(x.numel() for x, _, _ in batches),
++                sampled_ce_by_micro=losses, mean_sampled_ce_difference=sum(losses["candidate"])/4-sum(losses["parent"])/4,
++                raw_full_head_ce_on_first_crop=dict(parent=native_parent, candidate=native),
++                gradient_agreement=agreement, sources=sources, cuda_timings=timings, gpu=hardware,
++                scope="No optimizer application, data loading in timers, learning curve or frozen-protocol CE measurement")
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--project", type=Path, required=True)
++    parser.add_argument("--plan", type=Path, required=True)
++    parser.add_argument("--output", type=Path, required=True)
++    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
++                        help="CUDA explicitly selects the full-shape fixed-weight hardware check")
++    args = parser.parse_args()
++    if args.output.exists():
++        parser.error("Choose a fresh diagnostic output")
++    with tempfile.TemporaryDirectory() as tmp:
++        cache = dict(TORCHINDUCTOR_CACHE_DIR=tmp+"/inductor", TRITON_CACHE_DIR=tmp+"/triton",
++                     CUDA_CACHE_PATH=tmp+"/cuda", TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE="0",
++                     TORCHINDUCTOR_AUTOTUNE_REMOTE_CACHE="0")
++        with patch.dict(os.environ, cache):
++            result = inspect(args.project.resolve(), args.plan.resolve(), Path(tmp), torch.device(args.device))
++    with args.output.open("x") as stream:
++        json.dump(result, stream, indent=2, allow_nan=False)
++        stream.write("\n")
++    print(json.dumps({k: result["gradient_agreement"][k] for k in ("cosine", "relative_l2", "worst_tensor", "worst")}))
+diff --git a/track_c.py b/track_c.py
+index dac9682..baf4336 100644
+--- a/track_c.py
++++ b/track_c.py
+@@ -5,8 +5,7 @@ import os
+ from pathlib import Path
+ import tempfile
+ 
+-# Course target (upstream v1.1.0 assignment baseline, frozen batch-20 BF16 evaluation).
+-TARGET = 3.0082439556717873
++TARGET = 3.0081611946225166
+ GRID = 40_960_000
+ CAP = 2_999_910_400
+ EVAL_BATCH = 20
+@@ -16,6 +15,76 @@ STREAMS = ("stage1_l2.bin", "decay_l2.bin", "decay_l3_qa.bin", "decay_l3_style.b
+ MANIFEST = "track_c_manifest.json"
+ 
+ 
++# Identity and both process-exit receipts of the parked, scratch-trained NorMuon parent.
++SHORT_PARENT_SHA = "4b2c49cec47df6394f811da34a7d83ed4c771a8cc40d01cd2d42740405089f6b"
++SHORT_PARENT_RUN = "44d909c1124d4a77890b25624bfedc78"
++SHORT_START, SHORT_END = 6000, 8750
++SHORT_PREFIX_SECONDS = 6749.991073772 + 6709.865249926
++SHORT_LIMIT_SECONDS = 20677.0
++FUTURE_LIMIT_SECONDS = 21900.0
++
++
++# The healthy scratch MTP prefix, including its synchronous update-3000 save.
++MTP_PREFIX_SHA = "ebe36a40b41d52b911d8d5c440ac9c1954486d54bce5342c1b9c0d6e60d0276f"
++MTP_PREFIX_RUN = "025457b2dfb44d74b27e458a81670648"
++MTP_PREFIX_SECONDS = 6701.791367989
++RANGE_SOURCES = {"range_execution.py", "range_mlp.py", "fused_norm.py"}
++RANGE_PROFILE = "bf16-range-scaled-mlp-v1"
++MTP_GATE_SHA = "03c866dade0b9913cef9b75bc733320a85a03f63cbcfc88133ce3db6f67a9c82"
++MTP_RUNTIME = 20808.320088586  # Through the synchronous 9250 checkpoint.
++SINGLE_DECODER = ("continuous", "fp16")
++ACCEL_PROFILES = ("phased", *SINGLE_DECODER)
++# Freeze the complete recipe paired with the fixed-weight measurements.
++DENSE_RECIPE = dict(lr=.0006, muon_lr=.0008, muon_momentum=.95, muon_ns_steps=5,
++                    beta1=.9, beta2=.95, weight_decay=.1, warmup_tokens=10_000_000,
++                    grad_clip=1., seed=1337, micro_batch=20, grad_accum=4, seq_len=2048,
++                    stage1_tokens=2_100_000_000, decay_tokens=900_000_000,
++                    mix_start_tokens=1_500_000_000, eval_interval=250, eval_sequences=128,
++                    log_interval=10, save_interval=1000)
++
++
++def execution_profile(args):
++    arm = getattr(args, "accelerator", None)
++    if arm in SINGLE_DECODER:
++        return f"single-decoder-v3/{arm}"
++    return f"bf16-range-scaled-v2/{arm}" if arm else RANGE_PROFILE
++
++
++def training_sources(future, range_scaled):
++    names = {"model.py", "train.py", "muon.py", "sampled_softmax.py", "attention_sinks.py",
++             "track_c.py", "data_progress.py", "validation_reference.py"}
++    if future:
++        names.update(("future_supervision.py", "future_run.py"))
++    if range_scaled:
++        names.update(RANGE_SOURCES)
++    return names
++
++
++def future_prefix_seconds(out, mode, range_scaled):
++    if mode == "control":
++        return SHORT_PREFIX_SECONDS
++    if range_scaled:
++        # The first command is durable across same-run resumes. A scratch arm
++        # and a branch from the healthy checkpoint have different clocks.
++        first = json.loads((out / "attempts.jsonl").read_text().splitlines()[0])["segment"]
++        command = json.loads((out / "segments" / first / "environment.json").read_text())["command"]
++        if any(arg.split("=", 1)[0] == "--branch-from" for arg in command):
++            return MTP_PREFIX_SECONDS
++    return 0.0
++
++
++def short_prior_seconds(meter, inherited=SHORT_PREFIX_SECONDS):
++    prior = inherited
++    for line in (meter.out / "attempts.jsonl").read_text().splitlines():
++        sid = json.loads(line)["segment"]
++        if sid != meter.segment:
++            elapsed = json.loads((meter.out / "segments" / sid / "exit.json").read_text())["seconds"]
++            if not math.isfinite(elapsed) or elapsed < 0:
++                raise ValueError("Invalid previous continuation time")
++            prior += elapsed
++    return prior
++
++
+ def write_json(path, value):
+     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+         try:
+@@ -163,8 +232,9 @@ class RunMeter:
+         self.environment = json.loads((self.out / "segments" / self.segment / "environment.json").read_text())
+         self.run_id = self.environment["run_id"]
+         self.corpus = self.environment["corpus"]
+-        core = {"model.py", "train.py", "muon.py", "sampled_softmax.py", "attention_sinks.py",
+-                "track_c.py", "data_progress.py", "validation_reference.py"}
++        core = training_sources(getattr(args, "future_supervision", None), getattr(args, "range_scaled_mlp", False))
++        if getattr(args, "range_scaled_mlp", False) and not core <= self.environment["source_sha256"].keys():
++            raise ValueError("Incomplete range-scaled training source snapshot")
+         self.sources = {name: h for name, h in self.environment.get("source_sha256", {}).items() if name in core}
+         self.parent = None
+         self.previous = None
+@@ -190,15 +260,55 @@ class RunMeter:
+                     replay_bound=self.replay_bound, corpus=self.corpus, previous=self.previous,
+                     first=self.first)
+ 
+-    def restore(self, ckpt, args, path):
+-        from validation_reference import sha256_file
++    def load_checkpoint(self, args, path):
++        import hashlib
++        import torch
++        with path.open("rb") as stream:
++            check = hashlib.sha256()
++            for block in iter(lambda: stream.read(1024 * 1024), b""):
++                check.update(block)
++            digest = check.hexdigest()
++            if getattr(args, "range_scaled_mlp", False) and args.branch_from and digest != MTP_PREFIX_SHA:
++                raise ValueError("Wrong healthy MTP parent checkpoint")
++            stream.seek(0)
++            ckpt = torch.load(stream, map_location="cpu", weights_only=False)
++        self._restore_state(ckpt, args, path, digest)
++        return ckpt
++
++    def _restore_state(self, ckpt, args, path, digest):
+         state = ckpt.get("track_c", {})
+         step = int(ckpt["step"]) + 1
+         if (state.get("version") != 1 or state.get("corpus") != self.corpus
+                 or state.get("completed_updates") != step
+                 or state.get("tokens") != step * ckpt["schedule"]["tokens_per_step"]):
+             raise ValueError("Invalid Track C checkpoint accounting or corpus identity")
+-        if state.get("sources") != self.sources:
++        short_branch = bool(getattr(args, "short_dense", False) and args.branch_from)
++        control_branch = getattr(args, "future_supervision", None) == "control" and args.branch_from
++        range_scaled = getattr(args, "range_scaled_mlp", False)
++        range_branch = range_scaled and args.branch_from
++        if range_branch:
++            if (digest != MTP_PREFIX_SHA or state["run_id"] != MTP_PREFIX_RUN or step != 3000
++                    or not state["exposure_exact"] or state["replay_bound"]
++                    or ckpt["args"].get("future_supervision") != "candidate" or not args.normuon):
++                raise ValueError("Range-scaled branching requires the verified healthy MTP update-3000 prefix")
++            old = state["sources"]
++            changed = {"model.py", "attention_sinks.py", "train.py", "track_c.py", "future_run.py"}
++            if (old.keys() != self.sources.keys() - RANGE_SOURCES
++                    or any(self.sources[k] != old[k] for k in old.keys() - changed)):
++                raise ValueError("Unrelated source change in range-scaled branch")
++        elif short_branch or control_branch:
++            if (digest != SHORT_PARENT_SHA or state["run_id"] != SHORT_PARENT_RUN
++                    or step != SHORT_START or not state["exposure_exact"] or state["replay_bound"]
++                    or not args.normuon):
++                raise ValueError("Short dense training requires the preserved NorMuon update-6000 checkpoint")
++            old = state["sources"]
++            current = {k:v for k,v in self.sources.items()
++                       if not (control_branch and k in {"future_supervision.py","future_run.py"})}
++            if old.keys() != current.keys() or any(
++                old[k] != h for k, h in current.items() if k not in {"train.py", "track_c.py"}
++            ):
++                raise ValueError("Unrelated source change in short dense branch")
++        elif state.get("sources") != self.sources:
+             raise ValueError("Continuation source mismatch; future interventions need an explicit compatible branch contract")
+         for key in ("model", "optimizer", "scaler", "schedule", "loader_states",
+                     "torch_rng", "numpy_rng", "python_rng"):
+@@ -217,7 +327,15 @@ class RunMeter:
+                        [loaders["stage1"], loaders["val"], loaders["decay_l2"], *mix["loaders"].values()])
+                 or ("sampled_softmax" in required_loaders and "sweep_offset" not in loaders["sampled_softmax"])):
+             raise ValueError("Incomplete checkpoint continuation state")
++        if range_scaled and args.resume and ckpt["args"].get("stop_after_update") != args.stop_after_update:
++            raise ValueError("Restore the same range-scaled experiment stop bound")
+         for key, value in vars(args).items():
++            if key == "range_scaled_mlp" and (range_branch or not value and not ckpt["args"].get(key)):
++                continue
++            if control_branch and key in {"future_supervision", "dense_endpoint"}:
++                continue
++            if key == "short_dense" and (short_branch or not value and not ckpt["args"].get(key)):
++                continue
+             if key not in {"resume", "branch_from", "out_dir", "data_dir", "stop_after_update"}:
+                 if ckpt["args"].get(key) != value:
+                     raise ValueError(f"Checkpoint execution configuration mismatch: {key}")
+@@ -226,7 +344,7 @@ class RunMeter:
+             raise ValueError("Recovery requires the same run; branching requires a fresh run")
+         self.parent = dict(run_id=state["run_id"], segment=state["segment"],
+                            step=step, tokens=state["tokens"], replay_bound=state["replay_bound"],
+-                           exposure_exact=state["exposure_exact"], sha256=sha256_file(path),
++                           exposure_exact=state["exposure_exact"], sha256=digest,
+                            checkpoint=path.name)
+         self.replay_bound = state["replay_bound"]
+         self.exposure_exact = state["exposure_exact"]
+@@ -240,6 +358,13 @@ class RunMeter:
+             # reserve the entire unobserved log window rather than overrun the cap.
+             after = rows[index+1:]
+             segments = dict.fromkeys([state["segment"], *(r["segment"] for r in after)])
++            if getattr(args, "future_supervision", None):
++                from future_run import prior_exposures
++                lost, exact = prior_exposures(self.out, state["segment"], step, self.segment,
++                                              args.micro_batch * args.seq_len)
++                self.replay_bound += lost
++                self.exposure_exact &= exact
++                segments = ()
+             for sid in segments:
+                 tail = [r for r in after if r["segment"] == sid]
+                 first = next((r["tokens"] for r in tail if r["event"] == "start"), state["tokens"])
+diff --git a/train.py b/train.py
+index 22f4392..d84a366 100644
+--- a/train.py
++++ b/train.py
+@@ -166,6 +166,7 @@ def parse_args():
+     p.add_argument("--lr", type=float, default=6e-4)
+     p.add_argument("--muon-lr", type=float, default=8e-4,
+                    help="Muon peak LR with Moonlight scaling; --lr controls auxiliary AdamW")
++    p.add_argument("--normuon", action="store_true", help="Use magnitude-preserving row-adaptive Muon")
+     p.add_argument("--muon-momentum", type=float, default=0.95)
+     p.add_argument("--muon-ns-steps", type=int, default=5)
+     p.add_argument(
+@@ -226,9 +227,16 @@ def parse_args():
+     restore.add_argument("--resume", type=Path, default=None)
+     restore.add_argument("--branch-from", type=Path)
+     p.add_argument("--track-c", action="store_true", help="Record a matched Track C run via scripts/train.sh")
++    p.add_argument("--short-dense", action="store_true", help="Apply the NorMuon 6000–8750 exact-head square-root cooldown")
++    p.add_argument("--future-supervision", choices=("candidate", "control"),
++                   help="Temporary one-head future targets from scratch, or its ordinary matched suffix")
++    p.add_argument("--range-scaled-mlp", action="store_true",
++                   help="Use the MTP accelerator with a protected ReLU-squared MLP and a BF16 scorer")
++    p.add_argument("--accelerator", metavar="PROFILE",
++                   help="Use a measured MTP accelerator from scratch")
++    p.add_argument("--dense-endpoint", type=int, choices=(8750, *range(9250, 12501, 250)),
++                   help="Preflight-locked endpoint for the future-supervision comparison")
+     p.add_argument("--stop-after-update", type=int, help="Stop and save without changing the schedule")
+-    p.add_argument("--stop-on-target", action="store_true",
+-                   help="Stop after publishing the first qualifying target checkpoint (needs --track-c)")
+     return p.parse_args()
+ 
+ 
+@@ -268,7 +276,7 @@ def make_optimizer(model: nn.Module, args, device: torch.device):
+         model, lr=args.lr, muon_lr=args.muon_lr,
+         weight_decay=args.weight_decay, betas=(args.beta1, args.beta2),
+         momentum=args.muon_momentum, ns_steps=args.muon_ns_steps,
+-        compile_ns=args.compile and device.type == "cuda",
++        normuon=args.normuon, compile_ns=args.compile and device.type == "cuda",
+     )
+     for group in opt.param_groups:
+         print(f"optimizer {group['kind']}: {sum(p.numel() for p in group['params']):,} "
+@@ -282,8 +290,9 @@ def wsd_lr(
+     stage1_steps: int,
+     base_lr: float,
+     warmup_steps: int,
++    sqrt_decay: bool = False,
+ ) -> float:
+-    """Warmup -> Stable -> linear Decay to zero."""
++    """Warmup, stable LR, then the selected decay to zero."""
+     warmup_steps = max(1, int(warmup_steps))
+ 
+     if step < warmup_steps:
+@@ -298,7 +307,7 @@ def wsd_lr(
+     if decay_steps == 1:
+         return 0.0
+     frac = min(1.0, decay_index / (decay_steps - 1))
+-    return base_lr * (1.0 - frac)
++    return base_lr * (1.0 - (math.sqrt(frac) if sqrt_decay else frac))
+ 
+ 
+ def save_checkpoint(
+@@ -491,11 +500,42 @@ def main():
+             raise ValueError(f"--{name.replace('_', '-')} must be positive")
+     args.out_dir.mkdir(parents=True, exist_ok=True)
+ 
+-    if args.stop_on_target and not args.track_c:
+-        raise ValueError("--stop-on-target needs the instrumented --track-c run")
+     if args.branch_from and not args.track_c:
+         raise ValueError("Branch runs require --track-c")
++    if args.short_dense and not (args.track_c and args.normuon and (args.branch_from or args.resume)):
++        raise ValueError("--short-dense requires an instrumented NorMuon continuation")
++    if args.short_dense and args.stop_after_update not in (None, tc.SHORT_END):
++        raise ValueError("Short dense training has a fixed optimization endpoint")
++    if bool(args.future_supervision) != bool(args.dense_endpoint):
++        raise ValueError("Future supervision requires its locked dense endpoint")
++    if args.accelerator is not None:
++        if args.accelerator not in tc.ACCEL_PROFILES:
++            raise ValueError(f"Unknown accelerator profile: {args.accelerator}")
++        if (not args.range_scaled_mlp or args.branch_from or args.stop_after_update is not None
++                or not args.dense_endpoint or args.dense_endpoint < 9250
++                or args.compile_mode != "max-autotune-no-cudagraphs" or args.grad_clip != 1.):
++            raise ValueError("Accelerator profiles require a complete scratch MTP schedule or exact resume")
++    elif args.dense_endpoint and args.dense_endpoint > 9250:
++        raise ValueError("Longer horizons require a measured accelerator profile")
++    if args.range_scaled_mlp and not (args.future_supervision == "candidate" and args.compile
++                                     and args.dtype == "bf16" and args.attn == "flash"
++                                     and args.loss_backend == "liger" and not args.grad_checkpointing):
++        raise ValueError("Range-scaled training requires the compiled BF16/Flash/Liger MTP recipe")
++    if args.future_supervision:
++        if not (args.track_c and args.normuon and not args.short_dense and args.full_softmax_at_decay
++                and args.sampled_softmax == "pr360" and (args.stop_after_update is None or args.range_scaled_mlp)
++                and (args.micro_batch, args.grad_accum, args.seq_len, args.seed) == (20, 4, 2048, 1337)):
++            raise ValueError("The future-supervision study requires the matched dense scratch recipe")
++        if args.future_supervision == "candidate" and args.branch_from and not args.range_scaled_mlp:
++            raise ValueError("Future supervision must begin at initialization")
++        if args.future_supervision == "control" and not (args.branch_from or args.resume):
++            raise ValueError("The matched control must restore its identified ordinary prefix")
+     meter = tc.RunMeter(args) if args.track_c else None
++    future = None
++    if args.future_supervision:
++        import future_supervision as fs
++        from future_run import FutureRun
++        future = FutureRun(args, meter, args.data_dir, meta)
+     if meter and (args.seq_len != tc.CONTEXT or args.eval_sequences != tc.EVAL_ROWS):
+         raise ValueError("Track C requires the frozen context and validation row count")
+ 
+@@ -517,6 +557,12 @@ def main():
+ 
+     device = choose_device(args.device)
+     dtype = choose_dtype(args.dtype, device)
++    training_math = contextlib.nullcontext
++    if args.range_scaled_mlp:
++        from range_execution import RangeScaledTrainingModel, decoder_math
++        if device.type != "cuda" or not torch.cuda.is_bf16_supported():
++            raise ValueError("Production range-scaled training requires a BF16-capable CUDA device")
++        training_math = decoder_math
+     if args.seq_len > MiniPLEConfig.max_seq_len:
+         raise ValueError(f"MiniPLE PLE64 supports context <= {MiniPLEConfig.max_seq_len}")
+ 
+@@ -531,14 +577,16 @@ def main():
+     ckpt = None
+     restore_path = args.resume or args.branch_from
+     if restore_path is not None:
+-        # Check optimizer format before constructing the model.
+-        ckpt = torch.load(restore_path, map_location="cpu", weights_only=False)
++        # Authenticate the designated cross-revision parent on the descriptor being loaded.
+         if meter:
+-            meter.restore(ckpt, args, restore_path)
++            ckpt = meter.load_checkpoint(args, restore_path)
+             if device.type == "cuda" and "cuda_rng" not in ckpt:
+                 raise ValueError("Missing CUDA RNG state for continuation")
+-        if ckpt.get("optimizer", {}).get("muon_version") != 1:
+-            raise ValueError("Resume requires a MuonAdamW v1 checkpoint")
++        else:
++            ckpt = torch.load(restore_path, map_location="cpu", weights_only=False)
++        version = 2 if args.normuon else 1
++        if ckpt.get("optimizer", {}).get("muon_version") != version:
++            raise ValueError(f"Resume requires a MuonAdamW v{version} checkpoint")
+         cfg = MiniPLEConfig.from_checkpoint(ckpt["model_config"])
+         if cfg.vocab_size != vocab_size or cfg.max_seq_len != args.seq_len:
+             raise ValueError("Resume vocabulary/context mismatch; keep data and --seq-len unchanged")
+@@ -548,7 +596,8 @@ def main():
+     cfg.loss_backend = args.loss_backend
+     cfg.gradient_checkpointing = args.grad_checkpointing
+     cfg.ce_chunk_size = args.ce_chunk_size
+-    raw_model = MiniPLE(cfg).to(device)
++    model_type = fs.FutureSupervisionModel if future and future.candidate else MiniPLE
++    raw_model = model_type(cfg).to(device)
+     print(f"device: {device}; autocast dtype: {dtype}")
+     print(
+         f"trainable parameters: {raw_model.num_parameters():,} "
+@@ -560,9 +609,13 @@ def main():
+     print(f"learned attention sinks: {cfg.n_layers * cfg.n_heads} (one logit per head)")
+ 
+     optimizer = make_optimizer(raw_model, args, device)
+-    scaler = torch.amp.GradScaler(
+-        device.type, enabled=(device.type in {"cuda", "mps"} and dtype == torch.float16)
+-    )
++    if args.accelerator:
++        from range_execution import make_scaler
++        scaler = make_scaler(device.type, dtype, args.accelerator)
++    else:
++        scaler = torch.amp.GradScaler(
++            device.type, enabled=(device.type in {"cuda", "mps"} and dtype == torch.float16)
++        )
+ 
+     def loader(filename: str, seed_offset: int, batch_size=None):
+         return MemmapTokenLoader(
+@@ -681,9 +734,22 @@ def main():
+ 
+     if meter and (total_scheduled_tokens != tc.CAP or tokens_per_step > tc.GRID):
+         raise ValueError("Track C needs the exact token cap and at most one grid crossing per update")
++    lr_horizon = tc.SHORT_END if args.short_dense else total_steps
++    lr_decay_start = tc.SHORT_START if args.short_dense else stage1_steps
++    if future:
++        lr_horizon, lr_decay_start = future.horizon, future.cooldown
++        if (mix_start_steps, stage1_steps, total_steps) != (9155, 12817, 18310):
++            raise ValueError("Corpus stage boundaries must follow the original schedule")
++        schedule.update(future_supervision=args.future_supervision, auxiliary_ends=3000 if future.candidate else 0,
++                        gate_reference_sha256=future.reference_sha, clock_limit_seconds=tc.MTP_RUNTIME if args.accelerator else fs.LIMIT_SECONDS)
++    full_start = lr_decay_start if args.full_softmax_at_decay else None
++    if args.short_dense or future:
++        schedule.update(optimization_steps=lr_horizon, cooldown_start=lr_decay_start,
++                        cooldown_shape="1-sqrt(progress)", full_head_start=full_start)
++        print(f"Optimization cooldown and full head: updates {lr_decay_start+1}–{lr_horizon}; original corpus boundaries retained.")
+     print(f"effective tokens/update: {tokens_per_step:,}")
+     print(
+-        f"stable LR: {stage1_steps:,} steps ({stage1_scheduled_tokens:,} predicted tokens; "
++        f"stage1 corpus horizon: {stage1_steps:,} steps ({stage1_scheduled_tokens:,} predicted tokens; "
+         f"requested {stage1_tokens:,})"
+     )
+     print(f"data mix starts: step {mix_start_steps:,} after {mix_start_scheduled_tokens:,} tokens")
+@@ -700,7 +766,7 @@ def main():
+     if sampled_builder is not None:
+         transitions = schedule_transitions(
+             total_steps, vocab_size,
+-            full_start_step=stage1_steps if args.full_softmax_at_decay else None,
++            full_start_step=full_start,
+         )
+         summary = ", ".join(
+             f"step {start:,}: {'full' if p == 0 else f'P={p:,}'}"
+@@ -720,6 +786,10 @@ def main():
+             if previous != getattr(args, key):
+                 raise ValueError(f"Resume optimizer mismatch for {key}: {previous} vs {getattr(args, key)}")
+         if "scaler" in ckpt:
++            if args.accelerator == "fp16" and any(
++                ckpt["scaler"].get(k) != v for k, v in scaler.state_dict().items() if k != "_growth_tracker"
++            ):
++                raise ValueError("Unexpected FP16 scale or growth policy in checkpoint")
+             scaler.load_state_dict(ckpt["scaler"])
+         ckpt_schedule = ckpt.get("schedule")
+         if ckpt_schedule is not None:
+@@ -766,6 +836,8 @@ def main():
+                     f"Resume peak-LR mismatch: checkpoint={ckpt_lr}, current={schedule['lr']}. "
+                     "Keep --lr unchanged when resuming/branching."
+                 )
++        if future and (args.resume or args.range_scaled_mlp and args.branch_from):
++            future.restore(ckpt["track_c"]["future_supervision"])
+         start_step = int(ckpt["step"]) + 1
+         restore_loader_states(
+             ckpt.get("loader_states", {}),
+@@ -791,12 +863,29 @@ def main():
+     model = raw_model
+     if args.compile:
+         print(f"compiling model with torch.compile(mode={args.compile_mode!r}) ...")
+-        model = compile_training_model(raw_model, args.compile_mode)
++        model = (RangeScaledTrainingModel(raw_model, args.compile_mode, args.accelerator or "wide") if args.range_scaled_mlp
++                 else compile_training_model(raw_model, args.compile_mode))
+ 
+     if start_step > total_steps:
+         raise ValueError("Checkpoint is already beyond the final update")
+ 
+     stop_step = total_steps if args.stop_after_update is None else args.stop_after_update
++    if args.short_dense or future:
++        stop_step = lr_horizon if args.stop_after_update is None else args.stop_after_update
++        if stop_step > lr_horizon:
++            raise ValueError("Stop update exceeds the configured optimization horizon")
++        if args.short_dense and (meter.first or (meter.out / "target.pt").exists()):
++            raise ValueError("A qualifying save already exists")
++        limit_seconds = schedule["clock_limit_seconds"] if future else tc.SHORT_LIMIT_SECONDS
++        inherited = (tc.future_prefix_seconds(meter.out, args.future_supervision, args.range_scaled_mlp)
++                     if future else tc.SHORT_PREFIX_SECONDS)
++        if args.range_scaled_mlp:
++            schedule.update(execution=tc.execution_profile(args), inherited_process_seconds=inherited)
++        charged_seconds = tc.short_prior_seconds(meter, inherited)
++        if charged_seconds + meter.now() >= limit_seconds:
++            raise ValueError("The continuation clock is exhausted")
++        warm_seconds = 0.0
++        warm_updates = 0
+     if meter and meter.replay_bound:
+         stop_step = min(stop_step, (tc.CAP - meter.replay_bound) // tokens_per_step)
+     if (meter or args.stop_after_update is not None) and not start_step < stop_step <= total_steps:
+@@ -806,6 +895,7 @@ def main():
+     # Keep loss accumulation on-device; calling .item() per microbatch would
+     # force a CUDA synchronization and materially reduce single-GPU throughput.
+     recent_loss = torch.zeros((), device=device, dtype=torch.float32)
++    recent_hard = torch.zeros_like(recent_loss) if future else None
+     recent_steps = 0
+     window_tokens = 0
+     window_start = time.perf_counter()
+@@ -817,9 +907,11 @@ def main():
+         transitions = [(0, 0)]
+         if sampled_builder:
+             transitions = schedule_transitions(
+-                total_steps, vocab_size, full_start_step=stage1_steps if args.full_softmax_at_decay else None
++                total_steps, vocab_size, full_start_step=full_start
+             )
+         boundaries = {mix_start_steps, stage1_steps, warmup_steps, *(i for i, _ in transitions)}
++        if future:
++            boundaries.update((1500, 2999, 3000, lr_decay_start))
+         schedule["vocabulary_transitions"] = transitions
+         total_parameters = sum(p.numel() for p in raw_model.parameters())
+         # Exact tied output reads every token-embedding row; each input uses one PLE row.
+@@ -852,7 +944,7 @@ def main():
+         emit("training_start", step=start_step, tokens=meter.tokens)
+         window_start = time.perf_counter()
+     for step in range(start_step, stop_step):
+-        lr_stage = "stable" if step < stage1_steps else "decay"
++        lr_stage = "stable" if step < lr_decay_start else "decay"
+         if step < mix_start_steps:
+             data_stage = "L2"
+         elif step < stage1_steps:
+@@ -868,10 +960,11 @@ def main():
+ 
+         lr_factor = wsd_lr(
+             step,
+-            total_steps,
+-            stage1_steps,
++            lr_horizon,
++            lr_decay_start,
+             1.0,
+             warmup_steps,
++            sqrt_decay=bool(args.short_dense or future),
+         )
+         lr = args.lr * lr_factor
+         for group in optimizer.param_groups:
+@@ -882,44 +975,64 @@ def main():
+         requested_p = (
+             pr360_candidate_count(
+                 step, total_steps, vocab_size,
+-                full_start_step=stage1_steps if args.full_softmax_at_decay else None,
++                full_start_step=full_start,
+             )
+             if sampled_builder is not None else 0
+         )
+         actual_candidate_counts = []
+         update_tokens = 0
+-        for _ in range(args.grad_accum):
+-            if requested_p:
+-                x, y, cpu_targets = active_loader.next_batch(return_cpu_targets=True)
+-                candidates_np, target_pos_np, actual_p = sampled_builder.build(
+-                    requested_p, cpu_targets
+-                )
+-                actual_candidate_counts.append(actual_p)
+-                if candidates_np is not None:
+-                    candidates = torch.from_numpy(candidates_np)
+-                    target_pos = torch.from_numpy(target_pos_np)
+-                    if device.type == "cuda":
+-                        candidates = candidates.pin_memory()
+-                        target_pos = target_pos.pin_memory()
+-                    candidates = candidates.to(device, non_blocking=(device.type == "cuda"))
+-                    target_pos = target_pos.to(device, non_blocking=(device.type == "cuda"))
+-                    with autocast_context(device, dtype):
+-                        loss = model(
+-                            x, y, sampled_candidates=candidates, sampled_targets=target_pos
+-                        ) / args.grad_accum
++        if future:
++            future.update = step + 1
++            weights = fs.future_weights(step + 1) if future.candidate else (0.0, 0.0)
++        full_phase = args.accelerator == "phased" and not requested_p
++        with contextlib.nullcontext() if full_phase else training_math():
++            if args.accelerator:
++                model.prepare_update(full=not requested_p)
++            for _ in range(args.grad_accum):
++                if future and requested_p:
++                    batch_loss, width, counts, n, hard = fs.sampled_batch(
++                        model, active_loader, sampled_builder, requested_p, device, dtype, weights, future.begin)
++                    loss = batch_loss / args.grad_accum
++                    recent_hard.add_(hard.float() / args.grad_accum)
++                    actual_candidate_counts.append(width)
++                    update_tokens += n
++                elif requested_p:
++                    x, y, cpu_targets = active_loader.next_batch(return_cpu_targets=True)
++                    candidates_np, target_pos_np, actual_p = sampled_builder.build(
++                        requested_p, cpu_targets
++                    )
++                    actual_candidate_counts.append(actual_p)
++                    if candidates_np is not None:
++                        candidates = torch.from_numpy(candidates_np)
++                        target_pos = torch.from_numpy(target_pos_np)
++                        if device.type == "cuda":
++                            candidates = candidates.pin_memory()
++                            target_pos = target_pos.pin_memory()
++                        candidates = candidates.to(device, non_blocking=(device.type == "cuda"))
++                        target_pos = target_pos.to(device, non_blocking=(device.type == "cuda"))
++                        with autocast_context(device, dtype):
++                            loss = model(
++                                x, y, sampled_candidates=candidates, sampled_targets=target_pos
++                            ) / args.grad_accum
++                    else:
++                        with autocast_context(device, dtype):
++                            loss = model(x, y) / args.grad_accum
+                 else:
++                    x, y = active_loader.next_batch()
++                    actual_candidate_counts.append(vocab_size)
++                    if future:
++                        future.begin(x.numel(), (0, 0))
+                     with autocast_context(device, dtype):
+                         loss = model(x, y) / args.grad_accum
+-            else:
+-                x, y = active_loader.next_batch()
+-                actual_candidate_counts.append(vocab_size)
+-                with autocast_context(device, dtype):
+-                    loss = model(x, y) / args.grad_accum
+-            if meter:
+-                update_tokens += x.numel()
+-            loss_accum.add_(loss.detach().float())
+-            scaler.scale(loss).backward()
+-
++                    if future:
++                        recent_hard.add_(loss.detach().float())
++                if meter and not (future and requested_p):
++                    update_tokens += x.numel()
++                loss_accum.add_(loss.detach().float())
++                scaler.scale(loss).backward()
++
++        if args.range_scaled_mlp and not math.isfinite(float(loss_accum)):
++            raise FloatingPointError(f"Nonfinite objective before optimizer update {step + 1}")
+         scaler.unscale_(optimizer)
+         grad_norm = torch.nn.utils.clip_grad_norm_(
+             raw_model.parameters(), args.grad_clip, foreach=(device.type == "cuda"),
+@@ -928,6 +1041,11 @@ def main():
+         scaler.step(optimizer)
+         scaler.update()
+         optimizer.zero_grad(set_to_none=True)
++        if future:
++            sync()
++            if args.accelerator:
++                future.record_clip(step + 1, float(grad_norm))
++            future.complete()
+ 
+         recent_loss.add_(loss_accum)
+         recent_steps += 1
+@@ -942,11 +1060,15 @@ def main():
+             grid_position = tc.scheduled_position(before + meter.replay_bound, processed + meter.replay_bound)
+             widths.update(actual_candidate_counts)
+         window_tokens += update_tokens if meter else tokens_per_step
+-        flush = optimizer.record_diagnostics or (meter and (
++        clip_stop = args.accelerator and future.peak_clips >= 10
++        flush = clip_stop or optimizer.record_diagnostics or (meter and (
+             done in boundaries or grid_position is not None or periodic or done == stop_step))
+         if flush:
+             sync()
+             elapsed = time.perf_counter() - window_start
++            if (args.short_dense or future) and done - recent_steps > start_step:
++                warm_seconds += elapsed
++                warm_updates += recent_steps
+             tok_s = window_tokens / max(elapsed, 1e-9)
+             avg_loss = float((recent_loss / max(1, recent_steps)).item())
+             mem = ""
+@@ -971,6 +1093,15 @@ def main():
+                           steady_window=(done-recent_steps >= warmup_steps and
+                                          (stage, tuple(sorted(widths))) in seen_regimes),
+                           **memory()) if meter else {}
++            if future:
++                hard_value = float(recent_hard.item()) / recent_steps
++                if args.accelerator == "fp16":
++                    window["backward_scale"] = scaler.get_scale()
++                window.update(ordinary_training_ce=hard_value, auxiliary_correction=avg_loss-hard_value,
++                              loss_kind="weighted_future_ce" if any(weights) else "ordinary_next_token_ce",
++                              future_weights=list(weights), logical_second_events=future.second,
++                              logical_third_events=future.third)
++                recent_hard.zero_()
+             emit("train", step=step + 1, tokens=processed,
+                         stage=stage, loss=avg_loss, averaged_steps=recent_steps,
+                         lr=lr, grad_norm=float(grad_norm), tokens_per_second=tok_s,
+@@ -987,16 +1118,24 @@ def main():
+ 
+         evaluate_now = grid_position is not None if meter else (
+             (args.eval_interval > 0 and done % args.eval_interval == 0) or done == total_steps)
++        if future and (clip_stop or done in (5750, 6000, stop_step) or future.paired and done in (4000, 4250)):
++            evaluate_now = True  # Off-grid recovery diagnostics never qualify.
+         target_now = False
++        goal_now = False
+         if evaluate_now:
+             t0 = time.perf_counter()
+             # Evaluate the uncompiled, ordinary next-token head on frozen rows.
+-            val_loss = evaluate(raw_model, val_loader, args.eval_sequences, device, dtype)
++            probe = future.health_probe(raw_model) if args.accelerator else contextlib.nullcontext()
++            with probe:
++                val_loss = evaluate(raw_model, val_loader, args.eval_sequences, device, dtype)
+             extra = {}
+             if meter:
+                 sync()
+-                extra = dict(validation_seconds=time.perf_counter()-t0, eligible=meter.exposure_exact,
+-                             grid_tokens=grid_position, overshoot_tokens=processed+meter.replay_bound-grid_position)
++                eligible = meter.exposure_exact and grid_position is not None
++                extra = dict(validation_seconds=time.perf_counter()-t0, eligible=eligible,
++                             grid_tokens=grid_position, overshoot_tokens=(
++                                 processed+meter.replay_bound-grid_position if grid_position is not None else None))
++                goal_now = bool(future and eligible and val_loss <= 3.0)
+                 target_now = meter.exposure_exact and meter.first is None and tc.qualifies(val_loss, grid_position)
+             emit("validation", step=done, tokens=processed, loss=val_loss,
+                  perplexity=(math.exp(val_loss) if val_loss < 709 else None) if meter else math.exp(min(val_loss, 20)),
+@@ -1007,18 +1146,56 @@ def main():
+                              consumed_tokens=processed+meter.replay_bound if meter.exposure_exact else None)
+                 if target_now:
+                     meter.first = dict(point, preceding=meter.previous)
+-                meter.previous = point
+-
+-        if target_now and args.stop_on_target:
+-            stop_step = done  # Publish partial_<done>.pt with target.pt, then stop.
++                if grid_position is not None:
++                    meter.previous = point
++
++        finish_reason = None
++        if (args.short_dense or future) and evaluate_now:
++            if future and future.gate(done, val_loss, raw_model, device, dtype):
++                finish_reason = "numerical_health" if future.health_stop else "learning_futility"
++            elif goal_now:
++                finish_reason = "research_goal"
++            elif target_now and not future:
++                finish_reason = "target"
++            elif done < stop_step:
++                # The cold first update is already charged. Forecast the next grid
++                # from warm whole-update windows and allow for evaluation and publication.
++                rate = warm_seconds / warm_updates if warm_updates else 2.50
++                if future:
++                    next_exact = done >= lr_decay_start
++                    floor_rate = future.rates.get("exact", 2.37) if next_exact else future.rates["ordinary"]
++                    rate = max(rate, floor_rate)
++                remaining_tokens = tc.GRID - (processed + meter.replay_bound) % tc.GRID
++                updates_to_grid = min(stop_step - done, math.ceil(remaining_tokens / tokens_per_step))
++                projected = (charged_seconds + meter.now() + rate * updates_to_grid
++                             + extra["validation_seconds"] + 20.0)
++                emit("budget", step=done, projected_inclusive_seconds=projected,
++                     seconds_per_update=rate, limit=limit_seconds)
++                if projected > limit_seconds:
++                    finish_reason = "clock"
++                warm_seconds = 0.0
++                warm_updates = 0
++            else:
++                finish_reason = "bounded_window" if stop_step < lr_horizon else "planned_endpoint"
++            if finish_reason:
++                stop_step = done
+         roles = []
+         if target_now:
+             roles.append("target.pt")
++        if future:
++            if goal_now:
++                roles.append("research_goal.pt")
++            if future.candidate and done in (3000, 6000):
++                roles.append(f"milestone_{done}.pt")
++            if done == 1 and not periodic:
++                roles.append("latest.pt")
+         if done == mix_start_steps and mix_start_steps < stage1_steps:
+             roles.append("mix_start.pt")
+         if done == stage1_steps:
+             roles.append("stage1_end.pt")
+-        if periodic:
++        if future and future.paired and done in (4000, 4250):
++            roles.append(f"milestone_{done}.pt")
++        if periodic or (args.range_scaled_mlp and evaluate_now):
+             roles.append("latest.pt")
+         if done == total_steps:
+             roles.append("final_l3_mix.pt")
+@@ -1030,8 +1207,11 @@ def main():
+                                        val_loader, sampled_builder)
+ 
+             def save(path):
++                measurement = meter.state(done) if meter else None
++                if future:
++                    measurement["future_supervision"] = future.state()
+                 save_checkpoint(path, raw_model, optimizer, step, states, args, schedule,
+-                                scaler, meter.state(done) if meter else None)
++                                scaler, measurement)
+ 
+             if meter:
+                 tc.publish_checkpoint(args.out_dir, roles, save, segment=meter.segment)
+@@ -1043,11 +1223,13 @@ def main():
+             else:
+                 for role in roles:
+                     save(args.out_dir / role)
+-        if target_now and args.stop_on_target:
+-            emit("target_stop", step=done, tokens=processed, loss=val_loss)
+-            break
+         if meter and flush:
+             window_start = time.perf_counter()
++        if finish_reason:
++            emit("future_supervision_finish" if future else "short_dense_finish",
++                 step=done, reason=finish_reason,
++                 inclusive_seconds=charged_seconds + meter.now())
++            break
+ 
+     if not meter and start_step == total_steps:
+         # Legacy callers may reopen an already complete checkpoint.

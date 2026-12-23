@@ -73,7 +73,7 @@ All results come from one seed and the public development validation set.
 
 ## Reproduction
 
-**Environment.** Linux x86-64, Python 3.12, PyTorch 2.8.0 with CUDA 12.8, FlashAttention 2.8.3.post1, Liger 0.8.4 and Triton 3.4.0. Each run's `src/scripts/install.sh` builds it, and `configs/execution.json` records the exact package list.
+**Environment.** Linux x86-64, Python 3.12, PyTorch 2.8.0 with CUDA 12.8, FlashAttention 2.8.3.post1, Liger 0.8.4 and Triton 3.4.0. Each run's `src/scripts/install.sh` builds it, `configs/execution.json` records the exact package list, and `configs/constraints.txt` pins that list for the installer (`PIP_CONSTRAINT`).
 
 **Hardware.**
 - *Suite runs:* RTX 3090 at 350 W, AMD EPYC 7532, 157 GiB RAM, 160 GiB disk.
@@ -90,16 +90,17 @@ python scripts/prepare_layout.py 04-Fast16                 # stage frozen valida
 (cd 04-Fast16/src && python -m unittest discover -s tests) # Fast16 kernels and heads (CPU)
 ```
 
-**Data, environment, training, evaluation and inference.** The [reproduction guide](REPRODUCTION.md#reproduce-the-reference-runs) gives the exact commands for all four reference runs. On 17 December 2026 we checked on CPU that the course's prepared corpus works with every run's own code. The checks were the download and checksums, `prepare_layout.py`, `train.py --validate-data-only` for all four runs, and the launcher's corpus `freeze` and `verify` for the three suite runs. The GPU steps are the recorded commands of the runs.
+**Data, environment, training, evaluation and inference.** The [reproduction guide](REPRODUCTION.md#reproduce-the-reference-runs) gives the exact commands for all four reference runs. On 17 December 2026 we checked on CPU that the course's prepared corpus works with every run's own code. The checks were the download and checksums, `prepare_layout.py`, `train.py --validate-data-only` for all four runs, and the launcher's corpus `freeze` and `verify` for the three suite runs. On 23 December 2026 we repeated them from a fresh clone, also rebuilt the recorded package environment with the installer, reproduced all twelve fixed-prompt generations and recomputed one frozen CE on CPU ([details](REPRODUCTION.md#reproduce-the-reference-runs)). The GPU steps are the recorded commands of the runs.
 
 ```bash
 REPO="$PWD"; DATA="$REPO/data/ultrafineweb_3b"
-git clone https://github.com/spindro/miniple-challenge.git ../miniple-challenge
+git clone --branch data-3b-v1 https://github.com/spindro/miniple-challenge.git ../miniple-challenge
 python3 ../miniple-challenge/scripts/download_data.py --data-dir "$DATA"
 (cd "$DATA" && sha256sum --check "$REPO/reference/manifests/data.sha256")
 model=03-Accelerated-MTP
 python3 scripts/prepare_layout.py "$model"
-cd "$model/src" && bash scripts/install.sh && source .venv/bin/activate
+cd "$model/src" && export PIP_CONSTRAINT="$PWD/../configs/constraints.txt"
+bash scripts/install.sh && source .venv/bin/activate
 CUDA_VISIBLE_DEVICES="" python -u train.py --data-dir "$DATA" --validate-data-only
 python scripts/track_c_launch.py freeze "$DATA"
 export CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=4 TORCHINDUCTOR_COMPILE_THREADS=4 PYTHONUNBUFFERED=1

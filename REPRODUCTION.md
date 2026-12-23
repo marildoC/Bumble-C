@@ -4,15 +4,19 @@
 
 ## Verify results offline & run tests
 
-From the repository root (Python 3.12):
+From the repository root, inside the CPU environment created in the [README](README.md#verify-test-and-run-cpu-inference) (Python 3.12, PyTorch 2.8.0, NumPy; `verify.py` alone needs only the standard library):
 
 ```bash
 python scripts/verify.py                                   # Offline integrity check (stdlib only): snapshots, curves, scores, manifests & all MD links
 python -m unittest discover -s tests -v                    # Core, MTP, FP16, schedule & resource unit tests (PyTorch 2.8, NumPy)
 python scripts/prepare_layout.py 04-Fast16                 # Stage frozen validation & upstream reference files for Fast16
 (cd 04-Fast16/src && python -m unittest discover -s tests) # Fast16 CPU/CUDA unit tests
-python scripts/figures.py                                  # Optional: rebuild figures (requires matplotlib)
+python scripts/figures.py                                  # Optional: rebuild figures (requires matplotlib==3.11.2)
 ```
+
+`figures.py` overwrites the committed PNGs. The rebuilt figures have the same data, layout and labels, but are not byte-identical: text anti-aliasing depends on the local FreeType/font build. Restore the committed files with `git checkout -- '*.png'`.
+
+The unit tests and `prepare_layout.py` leave `__pycache__/` and staged validation files inside the run folders' `src/`. These files are git-ignored, and `verify.py` only compares the files listed in each `configs/source.json`, so the commands above can run in any order and be repeated.
 
 The repo includes the [frozen validation set](reference/validation/), [corpus recipe](reference/manifests/corpus.json), [historical training digests](reference/manifests/track_c_manifest.json), and [raw reference-suite records](reference/final-run-logs/). Each run directory records:
 
@@ -20,6 +24,7 @@ The repo includes the [frozen validation set](reference/validation/), [corpus re
 |:--|:--|
 | `configs/source.json` (+ `changes.patch` in `experiments/` & `prefixes/`) | Original commit revision, SHA-256 digests of `src/`, and unified diff against `01-Baseline-MiniPLE/src` for patched runs |
 | `configs/training.json` / `execution.json` | Model config, launch args, hardware, and package versions |
+| `configs/constraints.txt` (reference runs `01`–`04`) | The `execution.json` package versions as a pip constraints file for `install.sh` |
 | `configs/lineage.json` | Stage boundaries, source paths, and elapsed seconds |
 | `results/summary.json` / `validation.csv` / `training.jsonl` | Final metrics, scheduled validation curve, and 10-update training windows |
 | `results/benchmarks.json` (+ `item-scores.csv` where logged) | Zero-shot accuracies, SEs, sample counts, and dataset revisions |
@@ -30,10 +35,12 @@ Track C reference runs (`01`–`04`) also include `results/result.json`, `result
 
 Exact commands to download the data, build the environment, train each of the four reference runs, and evaluate and use the result. Run every block from the **repository root** unless it starts with `cd`. One RTX 3090 (24 GB) at 350 W, about 12 GB of free disk for the data download and about 1.4 GB per saved checkpoint.
 
-> **Checked on 17 December 2026, without a GPU.**
-> - **Data:** the course download, its checksums against [`data.sha256`](reference/manifests/data.sha256), `prepare_layout.py` and `train.py --validate-data-only` passed for all four runs, and the launcher's `freeze` and `verify` passed for the three suite runs.
-> - **Inference:** the CPU checkpoint commands (`fetch`, `verify`, `generate`) ran.
-> - **Not run here:** the installer, training, CUDA evaluation and native generation need the RTX 3090 stack. Their commands are the ones recorded in each run's `configs/execution.json` and `results/result.json`, with paths made relative.
+> **Checked on 17 December 2026 and again on 23 December 2026 from a fresh clone, without a GPU** (Linux x86-64, Python 3.12).
+> - **Data:** the course download at tag `data-3b-v1`, its checksums against [`data.sha256`](reference/manifests/data.sha256), `prepare_layout.py`, `scripts/verify_artifacts.py --checkpoints none` and `train.py --validate-data-only` passed for all four runs, and the launcher's `freeze` and `verify` passed for the three suite runs. `prepare_data.py --check-validation-only` rebuilt the validation stream from the pinned Hugging Face revisions with the frozen SHA-256.
+> - **Environment:** `install.sh` with `PIP_CONSTRAINT=../configs/constraints.txt` installed the exact recorded packages of `configs/execution.json` (71 packages for `01`–`03`, 70 for `04-Fast16`; it stops only at its final `torch.cuda.is_available()` assertion), and the pinned evaluation harness resolves on top of it without changing any of them.
+> - **Commands:** the training arguments below equal the recorded `command` of each run's `configs/execution.json` and `results/result.json`. For Fast16, `scripts/train.sh` with the variables below produced the recorded argument list (dry run with a stub `nvidia-smi`).
+> - **Inference and evaluation:** `fetch` and `verify` passed for all four checkpoints, and `generate` reproduced all twelve fixed-prompt outputs of [DEMONSTRATIONS.md](DEMONSTRATIONS.md) byte for byte. The CPU FP32 frozen evaluation of `reference-accelerated` gave 3.001783 (recorded BF16/CUDA value 3.002041, tolerance 1e-3).
+> - **Not run here:** training, CUDA evaluation, zero-shot scoring and native generation need the RTX 3090 stack.
 
 ### 1. Data
 
@@ -42,14 +49,14 @@ The course's prepared 3B corpus has the same training bytes, tokenizer and valid
 ```bash
 REPO="$PWD"
 DATA="$REPO/data/ultrafineweb_3b"
-git clone https://github.com/spindro/miniple-challenge.git ../miniple-challenge
+git clone --branch data-3b-v1 https://github.com/spindro/miniple-challenge.git ../miniple-challenge
 python3 ../miniple-challenge/scripts/download_data.py --data-dir "$DATA"
 (cd "$DATA" && sha256sum --check "$REPO/reference/manifests/data.sha256")
 ```
 
-All six lines must print `OK`. The downloaded `metadata.json` differs from the one written by our own preparation. Only the training streams, tokenizer and validation bytes are compared, as in the course protocol.
+The tag `data-3b-v1` pins the downloader and its part checksums; the course `main` branch may move. All six lines must print `OK`. The downloaded `metadata.json` differs from the one written by our own preparation. Only the training streams, tokenizer and validation bytes are compared, as in the course protocol.
 
-*Alternative:* rebuild the corpus from the pinned upstream datasets. This needs network access and several CPU hours, and it must pass the same checksum command. Run it inside a run's environment from step 2:
+*Alternative:* rebuild the corpus from the pinned upstream datasets. This needs network access and several CPU hours, and it must pass the same checksum command. Run it inside a run's environment from step 2, after `prepare_layout.py` (the defaults read the staged `src/baselines/validation/` files):
 
 ```bash
 (cd 01-Baseline-MiniPLE/src && python -u prepare_data.py --out-dir "$DATA")
@@ -57,7 +64,9 @@ All six lines must print `OK`. The downloaded `metadata.json` differs from the o
 
 ### 2. Environment, once per run folder
 
-All run folders pin the same `requirements.txt`. Pick the folder of the run to reproduce:
+Use a **git clone** of this repository, not a ZIP download: the suite launcher records `git rev-parse HEAD` and a `git diff` of the source at every launch.
+
+All run folders share the same `src/requirements.txt`, but it only gives lower bounds for most packages. The exact versions of every run's environment are recorded in `configs/execution.json` and provided as a pip constraints file, [`configs/constraints.txt`](03-Accelerated-MTP/configs/constraints.txt). Passing it through `PIP_CONSTRAINT` makes the unchanged `install.sh` rebuild the recorded environment (`01`–`03` share one; Fast16 omits `pip` and differs only in `idna`, `PyYAML` and `urllib3` patch versions). `scripts/verify.py` checks that each constraints file matches its `execution.json`. Pick the folder of the run to reproduce:
 
 | Run | `model=` |
 |:--|:--|
@@ -70,6 +79,7 @@ All run folders pin the same `requirements.txt`. Pick the folder of the run to r
 model=03-Accelerated-MTP
 python3 scripts/prepare_layout.py "$model"     # installs the frozen validation set and tokenizer into src/
 cd "$model/src"
+export PIP_CONSTRAINT="$PWD/../configs/constraints.txt"  # recorded package versions; keep it set for step 4
 bash scripts/install.sh                          # Python 3.12 venv: PyTorch 2.8.0 + CUDA 12.8, FlashAttention, Liger
 source .venv/bin/activate
 CUDA_VISIBLE_DEVICES="" python -u train.py --data-dir "$DATA" --validate-data-only
@@ -172,7 +182,7 @@ The published runs are indexed in [`experiments/README.md`](experiments/README.m
 From the run's `src/` with its environment active. Replace `CKPT` with the trained checkpoint, or with a released one fetched in step 5.
 
 ```bash
-CKPT="$OUT/target.pt"
+CKPT="$OUT/target.pt"  # target_reached.pt for 04-Fast16 (with OUT="$REPO/runs/fast16"); final_l3_mix.pt if missed
 python scripts/evaluate_loss.py --checkpoint "$CKPT" --data-dir "$REPO/reference/validation" \
   --device cuda --dtype bf16 --batch-size 20 --out "$OUT/frozen-validation.json"
 python -m pip install -r requirements-eval.txt  # pinned lm-evaluation-harness; PyTorch must stay unchanged
@@ -180,7 +190,14 @@ python scripts/evaluate.py --checkpoint "$CKPT" --data-dir "$REPO/reference/vali
   --batch-size 8 --out "$OUT/benchmarks.json"
 ```
 
-The frozen CE must match the trainer's qualifying validation within 1e-3. For the four released checkpoints it matches exactly. The zero-shot run scores all 15,428 questions. Leave `--limit` unset. It needs network access or cached datasets.
+The frozen CE must match the trainer's qualifying validation within 1e-3. For the four released checkpoints it matches exactly. The zero-shot run scores all 15,428 questions. Leave `--limit` unset. It needs network access or cached datasets. With `PIP_CONSTRAINT` from step 2 still set, the harness install keeps every recorded package version.
+
+*Without a GPU*, the same frozen evaluation runs in FP32 on CPU (about 10 minutes on 16 CPU cores). It is not bit-identical to the BF16 CUDA value, but stays within the 1e-3 tolerance (`reference-accelerated`: 3.001783 against 3.002041):
+
+```bash
+python scripts/evaluate_loss.py --checkpoint "$CKPT" --data-dir "$REPO/reference/validation" \
+  --device cpu --dtype fp32 --batch-size 4 --out "$OUT/frozen-validation-cpu.json"
+```
 
 ### 5. Use a checkpoint
 
@@ -200,7 +217,7 @@ python scripts/model_release.py verify reference-accelerated
 
 Manual downloads from [release `models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) go in `<model>/checkpoints/` without renaming (or pass `--checkpoint PATH`).
 
-**CPU generation**, portable FP32 path with greedy decoding (needs `torch`, `numpy`, `tokenizers==0.23.3`):
+**CPU generation**, portable FP32 path with greedy decoding (needs `torch==2.8.0`, `numpy==2.5.5`, `tokenizers==0.23.3`, `huggingface_hub==1.33.0`; see the [README](README.md#verify-test-and-run-cpu-inference) for the install commands):
 
 ```bash
 python scripts/model_release.py generate reference-accelerated --prompt "The history of science" --tokens 40
@@ -210,7 +227,7 @@ python scripts/model_release.py generate reference-accelerated --prompt "The his
 
 ```bash
 python scripts/generate.py --checkpoint ../checkpoints/reference-accelerated-mtp-17500.pt \
-  --data-dir "$REPO/reference/validation" --prompt "The history of science" \
+  --data-dir ../../reference/validation --prompt "The history of science" \
   --max-new-tokens 64 --temperature 0
 ```
 
@@ -223,6 +240,8 @@ Archived stack: **Linux x86-64, Python 3.12, PyTorch 2.8.0 (CUDA 12.8), FlashAtt
 ```bash
 model=03-Accelerated-MTP
 ckpt="$model/checkpoints/reference-accelerated-mtp-17500.pt"
+python scripts/prepare_layout.py "$model"
+export PIP_CONSTRAINT="$PWD/$model/configs/constraints.txt"
 bash "$model/src/scripts/install.sh"
 source "$model/src/.venv/bin/activate"
 python scripts/model_release.py verify reference-accelerated
@@ -243,7 +262,7 @@ Reconstruct training shards and freeze a local manifest (requires network access
 ```bash
 python scripts/prepare_layout.py 01-Baseline-MiniPLE
 cd 01-Baseline-MiniPLE/src
-bash scripts/install.sh && source .venv/bin/activate
+PIP_CONSTRAINT="$PWD/../configs/constraints.txt" bash scripts/install.sh && source .venv/bin/activate
 python scripts/verify_artifacts.py --checkpoints none
 python prepare_data.py --out-dir data/ultrafineweb_3b
 python scripts/track_c_launch.py freeze data/ultrafineweb_3b
@@ -261,7 +280,7 @@ GPU_ID=0 OUT_DIR=runs/new-control bash scripts/train.sh --track-c
 
 ## Shared prefixes & training constraints
 
-Exploratory branches inside [`experiments/`](experiments/) inherit from three archived prefix snapshots in [`experiments/prefixes/`](experiments/prefixes/) (each stored as `configs/changes.patch` against `01-Baseline-MiniPLE/src`; see [reconstruction instructions](experiments/README.md#reconstructing-exploratory-code-configschangespatch)):
+Exploratory branches inside [`experiments/`](experiments/) inherit from three archived prefix snapshots in [`experiments/prefixes/`](experiments/prefixes/) (each stored as `configs/changes.patch` against `01-Baseline-MiniPLE/src`; rebuild any of them with `python scripts/reconstruct.py <folder> <new-dir>`, see [reconstruction instructions](experiments/README.md#reconstructing-exploratory-code-configschangespatch)):
 
 | Prefix | Updates | Role |
 |:--|:--|:--|
@@ -269,7 +288,7 @@ Exploratory branches inside [`experiments/`](experiments/) inherit from three ar
 | [`prefixes/double/`](experiments/prefixes/double/) | 1–4,250 | Doubled-rate FP16 MTP prefix; only updates 1–4,250 feed [`02-Accelerated-MTP-72pct`](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/). |
 | [`prefixes/continuation/`](experiments/prefixes/continuation/) | 4,251–6,000 | Continuation inheriting the 4,250 checkpoint before the 72% learning-rate drop in [`02-Accelerated-MTP-72pct`](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/) (see [cooldown.json](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/cooldown.json) and [lineage.json](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/lineage.json)). |
 
-- **Released checkpoints vs. intermediate states:** The four release files are final endpoints of the reference runs; reproducing exact historical mid-run forks requires recreating intermediate parent states and receipts (optional `--receipts NEW_DIR` on `prepare_layout.py` stages archived hardware receipts for [`05-Original-MTP`](experiments/05-Original-MTP-CE3.084107-5h46m/)).
+- **Released checkpoints vs. intermediate states:** The four release files are final endpoints of the reference runs; reproducing exact historical mid-run forks requires recreating intermediate parent states and receipts (for example, `python scripts/reconstruct.py experiments/05-Original-MTP-CE3.084107-5h46m /tmp/05` followed by `python scripts/prepare_layout.py /tmp/05 --receipts NEW_DIR` stages the archived `preflight.json` and `gate-reference.json` of [`05-Original-MTP`](experiments/05-Original-MTP-CE3.084107-5h46m/); exploratory folders hold only a patch, so `prepare_layout.py` needs the reconstructed copy).
 - **From-scratch reference runs:** `01`–`04` train from scratch on training streams matching the SHA-256 digests in [track_c_manifest.json](reference/manifests/track_c_manifest.json) (their metadata fingerprints differ because shards were prepared separately; see [data-verify.json](reference/final-run-logs/data-verify.json)). Each suite run (`01`–`03`) already has `configs/matched-schedule.patch` applied (`--stop-on-target`, `--matched-schedule`).
 - **Sanitized machine bindings:** Hardware GPU UUIDs were removed from published code. Launchers checking a specific GPU read `MINIPLE_GPU_UUID` (`export MINIPLE_GPU_UUID="$(nvidia-smi -i 0 --query-gpu=uuid --format=csv,noheader)"`). Multirate evaluation respects `EVAL_PYTHON`.
 

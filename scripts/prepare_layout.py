@@ -29,7 +29,7 @@ def main():
     if not (src / "train.py").exists():
         parser.error("Choose a model directory with a training implementation")
     ref = REFERENCE / "validation"
-    for name, spec in json.loads((ref / "manifest.json").read_text()).items():
+    for name, spec in json.loads((ref / "manifest.json").read_text(encoding="utf-8")).items():
         if hashlib.sha256((ref / name).read_bytes()).hexdigest() != spec["sha256"]:
             raise ValueError(f"Corrupt reference file {name}")
     for name in ("manifest.json", "val_l2.bin", "metadata.json", "tokenizer.json"):

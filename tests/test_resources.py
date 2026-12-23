@@ -10,7 +10,7 @@ import tempfile
 import threading
 import unittest
 
-from scripts import model_release, prepare_layout
+from scripts import model_release, prepare_layout, reconstruct, verify
 
 
 class ResourceTests(unittest.TestCase):
@@ -76,6 +76,50 @@ class ResourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Refusing to overwrite"):
             prepare_layout.install(source, target)
         self.assertEqual(target.read_bytes(), b"original")
+
+    def test_patch_reconstruction_ignores_local_products_in_base(self):
+        # Tests, installers and prepare_layout.py leave __pycache__/, .venv/ and staged files in src/.
+        base = self.root / "base"
+        (base / "src" / "__pycache__").mkdir(parents=True)
+        (base / "configs").mkdir()
+        (base / "src" / "train.py").write_text("a = 1\n")
+        (base / "src" / "__pycache__" / "train.cpython-312.pyc").write_bytes(b"stale")
+        (base / "src" / "distribution.json").write_text("{}")
+        (base / "configs" / "source.json").write_text(json.dumps(
+            {"published_files": {"train.py": hashlib.sha256(b"a = 1\n").hexdigest()}}))
+        patch = self.root / "changes.patch"
+        patch.write_text("--- a/train.py\n+++ b/train.py\n@@ -1 +1 @@\n-a = 1\n+a = 2\n")
+        dest = self.root / "rebuilt"
+        verify.apply_unified_patch(base / "src", patch, dest)
+        verify.verify_tree(dest, {"train.py": hashlib.sha256(b"a = 2\n").hexdigest()}, dest)
+
+    def test_reconstruct_rebuilds_an_exploratory_snapshot(self):
+        run = model_release.ROOT / "experiments" / "prefixes" / "normuon"
+        dest = self.root / "normuon"
+        count = reconstruct.reconstruct(run, dest)
+        self.assertGreater(count, 0)
+        self.assertTrue((dest / "src" / "train.py").is_file())
+        self.assertTrue((dest / "configs" / "source.json").is_file())
+        src_mode = (verify.BASE_SRC / "scripts" / "install.sh").stat().st_mode & 0o777
+        rebuilt_mode = (dest / "src" / "scripts" / "install.sh").stat().st_mode & 0o777
+        self.assertEqual(rebuilt_mode, src_mode)
+        with self.assertRaisesRegex(ValueError, "existing"):
+            reconstruct.reconstruct(run, dest)
+        with self.assertRaisesRegex(ValueError, "inside"):
+            reconstruct.reconstruct(run, run / "configs" / "nested")
+
+    def test_patch_handles_no_trailing_newline_on_deleted_and_added_lines(self):
+        base = self.root / "base_nonl"
+        (base / "src").mkdir(parents=True)
+        (base / "configs").mkdir()
+        (base / "src" / "f.py").write_text("x = 1\ny = 2")
+        (base / "configs" / "source.json").write_text(json.dumps(
+            {"published_files": {"f.py": hashlib.sha256(b"x = 1\ny = 2").hexdigest()}}))
+        patch = self.root / "nonl.patch"
+        patch.write_text("--- a/f.py\n+++ b/f.py\n@@ -1,2 +1,2 @@\n x = 1\n-y = 2\n\\ No newline at end of file\n+y = 3\n")
+        dest = self.root / "rebuilt_nonl"
+        verify.apply_unified_patch(base / "src", patch, dest)
+        self.assertEqual((dest / "f.py").read_text(), "x = 1\ny = 3\n")
 
     def test_release_url_builds_expected_github_download_link(self):
         spec = {"tag": "models-v1.0", "asset": "reference-fast16-17750.pt"}

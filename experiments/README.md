@@ -65,13 +65,21 @@ To avoid duplicating hundreds of identical Python files across the 13 explorator
 
 Each `configs/changes.patch` captures every added, modified, or deleted file for that snapshot, and `python3 scripts/verify.py` verifies lossless reconstruction of all 16 patches against every SHA-256 digest in `configs/source.json`.
 
-To reconstruct any exploratory run's (or prefix's) exact original `src/` into a temporary directory and verify its digests, run from the repository root:
+To reconstruct any exploratory run's (or prefix's) exact original `src/` into a new directory and verify every digest, run from the repository root (standard library only):
+
+```bash
+python3 scripts/reconstruct.py experiments/05-Original-MTP-CE3.084107-5h46m /tmp/05-Original-MTP
+```
+
+The output directory receives `src/` (patched and checked against `configs/source.json`) and a copy of `configs/`, so it can be passed to `scripts/prepare_layout.py` like a reference-run folder (e.g. `python3 scripts/prepare_layout.py /tmp/05-Original-MTP --receipts NEW_RUN_DIR` to stage the archived `preflight.json` and `gate-reference.json`). Do not reconstruct into `experiments/` itself: `scripts/verify.py` rejects a `src/` there.
+
+Equivalent manual steps with standard tools. Start from the **committed** baseline tree (`git archive`), not from a working copy: after running tests, `prepare_layout.py` or `install.sh`, `01-Baseline-MiniPLE/src/` also contains `__pycache__/`, `.venv/` and staged validation files that are not part of the snapshot.
 
 ```bash
 run="experiments/05-Original-MTP-CE3.084107-5h46m"
-tmp="$(mktemp -d)"
-cp -r 01-Baseline-MiniPLE/src "$tmp/src"
-patch -p1 -d "$tmp/src" < "$run/configs/changes.patch"   # or: git apply --directory="$tmp/src" "$run/configs/changes.patch"
+tmp="$(mktemp -d)" && mkdir "$tmp/src"
+git archive HEAD:01-Baseline-MiniPLE/src | tar -x -C "$tmp/src"
+patch -p1 -d "$tmp/src" < "$run/configs/changes.patch"   # or: (cd "$tmp/src" && git apply "$OLDPWD/$run/configs/changes.patch")
 python3 -c '
 import hashlib, json, sys
 from pathlib import Path

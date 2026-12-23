@@ -28,6 +28,7 @@ Expected output: `Verified <asset>  <sha256>`. Only deserialize trusted checkpoi
 
 ```bash
 python scripts/prepare_layout.py "$model"
+export PIP_CONSTRAINT="$PWD/$model/configs/constraints.txt"   # recorded package versions
 bash "$model/src/scripts/install.sh"
 source "$model/src/.venv/bin/activate"
 python "$model/src/scripts/evaluate_loss.py" --checkpoint "$model/checkpoints/$asset" \
@@ -42,7 +43,7 @@ All four frozen evaluations used BF16, batch 20, FlashAttention, and the Liger l
 
 ### 3. Fixed-prompt greedy generation (portable CPU path)
 
-Loads the full state in FP32 with PyTorch scaled dot-product attention and decodes greedily (deterministic for a given checkpoint and PyTorch version). Settings: 40 new tokens, no sampling, no temperature, no repetition penalty, `<|bos|>` prepended to each prompt. Recorded on 17 December 2026 with PyTorch 2.8.0 on CPU.
+Loads the full state in FP32 with PyTorch scaled dot-product attention and decodes greedily (deterministic for a given checkpoint and PyTorch version). Settings: 40 new tokens, no sampling, no temperature, no repetition penalty, `<|bos|>` prepended to each prompt. Recorded on 17 December 2026 with PyTorch 2.8.0 on CPU, and reproduced byte for byte for all twelve samples on 23 December 2026 in the CPU environment of the [README](README.md#verify-test-and-run-cpu-inference). Without a GPU, the frozen CE can also be recomputed in FP32 on CPU (see [REPRODUCTION.md](REPRODUCTION.md#4-evaluate)).
 
 Fixed prompts:
 1. `The history of science`

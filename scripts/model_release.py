@@ -91,7 +91,7 @@ def generate(spec, path, prompt, count):
 
     reference = REFERENCE / "validation"
     verify(reference / "tokenizer.json", json.loads(
-        (reference / "manifest.json").read_text())["tokenizer.json"])
+        (reference / "manifest.json").read_text(encoding="utf-8"))["tokenizer.json"])
     tokenizer, _ = load_fixed_nanochat_tokenizer(reference)
     # Full training states include Python objects. Verify before unpickling.
     verify(path, spec)
@@ -133,20 +133,22 @@ def main():
     entries = json.loads((REFERENCE / "manifests" / "models.json").read_text(encoding="utf-8"))
     spec = index_models(entries)[args.model]
     target = args.checkpoint or ROOT / spec["folder"] / "checkpoints" / spec["asset"]
-    if args.action == "generate":
-        generate(spec, target, args.prompt, args.tokens)
-    else:
-        if args.action == "fetch":
-            try:
-                fetch(spec, target)
-            except HTTPError as exc:
-                parser.exit(1, f"Download failed (HTTP {exc.code}): {release_url(spec)}\n"
-                               "Check release access or download the checkpoint manually from GitHub Releases.\n")
-            except URLError as exc:
-                parser.exit(1, f"Download failed ({exc.reason}): {release_url(spec)}\n")
+    try:
+        if args.action == "generate":
+            generate(spec, target, args.prompt, args.tokens)
         else:
-            verify(target, spec)
-        print(f"Verified {target.name}  {spec['sha256']}")
+            if args.action == "fetch":
+                fetch(spec, target)
+            else:
+                verify(target, spec)
+            print(f"Verified {target.name}  {spec['sha256']}")
+    except HTTPError as exc:
+        parser.exit(1, f"Download failed (HTTP {exc.code}): {release_url(spec)}\n"
+                       "Check release access or download the checkpoint manually from GitHub Releases.\n")
+    except URLError as exc:
+        parser.exit(1, f"Download failed ({exc.reason}): {release_url(spec)}\n")
+    except ValueError as exc:
+        parser.exit(1, f"{exc}\n")
 
 
 if __name__ == "__main__":

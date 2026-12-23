@@ -27,9 +27,9 @@ All four reference runs train from scratch on the baseline's 18,310-update (3.00
 
 | Path | Contents |
 |:--|:--|
-| [`01-Baseline-MiniPLE/`](01-Baseline-MiniPLE/) · [`02-Original-MTP/`](02-Original-MTP/) · [`03-Accelerated-MTP/`](03-Accelerated-MTP/) · [`04-Fast16/`](04-Fast16/) | Official Track C runs with identical layout: `src/` (immutable SHA-256 verified code), `configs/` (training, execution, lineage, source digests, patches/upstream), `checkpoints/manifest.json`, and `results/` (`result.json`, `summary.json`, `target.json`, `evaluation.json`, `benchmarks.json`, `validation.csv`, `training.jsonl`, `metrics.jsonl`, `plots/`, `LEDGER.md`). |
+| [`01-Baseline-MiniPLE/`](01-Baseline-MiniPLE/) · [`02-Original-MTP/`](02-Original-MTP/) · [`03-Accelerated-MTP/`](03-Accelerated-MTP/) · [`04-Fast16/`](04-Fast16/) | Official Track C runs with identical layout: `src/` (immutable SHA-256 verified code), `configs/` (training, execution, lineage, source digests, pinned `constraints.txt`, patches/upstream), `checkpoints/manifest.json`, and `results/` (`result.json`, `summary.json`, `target.json`, `evaluation.json`, `benchmarks.json`, `validation.csv`, `training.jsonl`, `metrics.jsonl`, `plots/`, `LEDGER.md`). |
 | [`experiments/`](experiments/) | All 13 exploratory runs (300–310 W development studies, ablations, and negative results; source stored as SHA-256 verified `configs/changes.patch` against `01-Baseline-MiniPLE/src`), shared [`prefixes/`](experiments/prefixes/), and the 17-run master CSV [`experiments/results.csv`](experiments/results.csv). |
-| [`scripts/`](scripts/) | Repository tooling: offline verifier (`verify.py`), checkpoint downloader/CPU decoder (`model_release.py`), layout staging (`prepare_layout.py`), and figure generator (`figures.py`). |
+| [`scripts/`](scripts/) | Repository tooling: offline verifier (`verify.py`), checkpoint downloader/CPU decoder (`model_release.py`), layout staging (`prepare_layout.py`), exploratory-source rebuilder (`reconstruct.py`), and figure generator (`figures.py`). |
 | [`reference/`](reference/) | Frozen course validation set & tokenizer (`validation/`), raw Track C suite evidence (`final-run-logs/`), and release/corpus/audit manifests (`manifests/`). |
 | [`assets/`](assets/) | Documentation figures (`reference-runs.png`, `paired-ce.png`, `learning.png`) and environment badges (`badges/`). |
 | [`tests/`](tests/) | Unit tests for baseline causality/CE, MTP objectives, FP16 range scaling, cooldown/recovery schedules, and release artifact verification. |
@@ -52,21 +52,28 @@ All four reference runs train from scratch on the baseline's 18,310-update (3.00
 
 ## Verify, test, and run CPU inference
 
-```bash
-python scripts/verify.py                                   # Offline check: 20 snapshots, 17 runs, manifests & all MD links
-python -m unittest discover -s tests -v                    # Core, MTP, FP16, schedule & resource unit tests
-python scripts/prepare_layout.py 04-Fast16                 # Stage validation & upstream reference files for Fast16
-(cd 04-Fast16/src && python -m unittest discover -s tests) # Fast16 CPU/CUDA unit tests
-```
-
-Download any of the four [released checkpoints (`models-v1.0`)](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) over HTTPS (`fast16`, `reference-accelerated`, `reference-original`, `reference-baseline` — stdlib only, full SHA-256 verification) and run portable FP32 greedy generation on CPU:
+From a git clone of this repository, on Linux x86-64 with Python 3.12. A CPU-only environment is enough for everything in this section; versions match the recorded runs:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-python -m pip install numpy tokenizers==0.23.3 huggingface_hub
+python -m pip install numpy==2.5.5 tokenizers==0.23.3 huggingface_hub==1.33.0
+```
+
+```bash
+python scripts/verify.py                                   # Offline check (stdlib only): 20 snapshots, 17 runs, manifests, constraints & all MD links
+python -m unittest discover -s tests -v                    # Core, MTP, FP16, schedule & resource unit tests (CUDA-only cases are skipped)
+python scripts/prepare_layout.py 04-Fast16                 # Stage validation & upstream reference files for Fast16
+(cd 04-Fast16/src && python -m unittest discover -s tests) # Fast16 CPU/CUDA unit tests
+```
+
+Download any of the four [released checkpoints (`models-v1.0`)](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) over HTTPS (`fast16`, `reference-accelerated`, `reference-original`, `reference-baseline` — stdlib only, about 1.4 GB each, full SHA-256 verification) and run portable FP32 greedy generation on CPU:
+
+```bash
 python scripts/model_release.py fetch reference-accelerated
 python scripts/model_release.py generate reference-accelerated --prompt "The history of science" --tokens 16
 ```
+
+Expected output: `The history of science is a fascinating and complex subject that spans centuries. From ancient civilizations to modern science`. The 40-token outputs of all four models for three fixed prompts are in [`DEMONSTRATIONS.md`](DEMONSTRATIONS.md).
 
 For full 3B corpus download, CUDA training, and zero-shot scoring, follow [`REPRODUCTION.md`](REPRODUCTION.md).

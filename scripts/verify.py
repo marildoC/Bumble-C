@@ -43,9 +43,23 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def copy_published(src_dir: Path, dest: Path) -> None:
+    """Copy only the files listed in the snapshot's configs/source.json.
+
+    Local products such as __pycache__/, .venv/, data/ or the files staged by
+    prepare_layout.py are not part of the published tree and must not leak into
+    a reconstruction.
+    """
+    published = read(src_dir.parent / "configs" / "source.json")["published_files"]
+    for rel in published:
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_dir / rel, target)
+
+
 def apply_unified_patch(base_src: Path, patch_path: Path, dest: Path) -> None:
     """Apply a standard unified diff (a/<rel> -> b/<rel>) onto a copy of base_src using stdlib only."""
-    shutil.copytree(base_src, dest)
+    copy_published(base_src, dest)
     lines = patch_path.read_text(encoding="utf-8").splitlines(keepends=True)
     i, n = 0, len(lines)
     while i < n:
@@ -78,22 +92,29 @@ def apply_unified_patch(base_src: Path, patch_path: Path, dest: Path) -> None:
             out.extend(orig[pos:target_idx])
             pos = target_idx
             i += 1
+            last_op = ""
             while i < n and not lines[i].startswith(("@@ ", "diff --git ", "--- ")):
                 line = lines[i]
+                next_no_nl = i + 1 < n and lines[i + 1].startswith("\\ No newline at end of file")
                 if line.startswith("\\ No newline at end of file"):
-                    if out and out[-1].endswith("\n"):
+                    if last_op == "+" and out and out[-1].endswith("\n"):
                         out[-1] = out[-1][:-1]
                 elif line.startswith(" "):
-                    require(pos < len(orig) and orig[pos] == line[1:],
+                    expected_line = line[1:-1] if next_no_nl and line.endswith("\n") else line[1:]
+                    require(pos < len(orig) and orig[pos] == expected_line,
                             f"{patch_path}: context mismatch in {old_rel or new_rel}")
                     out.append(orig[pos])
                     pos += 1
+                    last_op = " "
                 elif line.startswith("-"):
-                    require(pos < len(orig) and orig[pos] == line[1:],
+                    expected_line = line[1:-1] if next_no_nl and line.endswith("\n") else line[1:]
+                    require(pos < len(orig) and orig[pos] == expected_line,
                             f"{patch_path}: delete mismatch in {old_rel or new_rel}")
                     pos += 1
+                    last_op = "-"
                 elif line.startswith("+"):
                     out.append(line[1:])
+                    last_op = "+"
                 else:
                     raise ValueError(f"{patch_path}: unexpected patch line {line!r}")
                 i += 1
@@ -115,6 +136,17 @@ def verify_tree(src_dir: Path, published_files: dict[str, str], label: Path) -> 
         require(digest(file) == expected, file)
         if file.suffix == ".py":
             ast.parse(file.read_text(encoding="utf-8"), str(file))
+
+
+def heading_anchors(text):
+    """GitHub-style anchors of the Markdown headings in text (code blocks already removed)."""
+    anchors, seen = set(), {}
+    for heading in re.findall(r"^#{1,6}\s+(.*?)\s*$", text, flags=re.M):
+        slug = re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+        count = seen.get(slug, 0)
+        anchors.add(slug if count == 0 else f"{slug}-{count}")
+        seen[slug] = count + 1
+    return anchors
 
 
 def verify_run(row, verified_patched: set[Path]):
@@ -163,6 +195,13 @@ def main():
     require(len(full_manifests) == 4 and len(patched_manifests) == 16, "source snapshots")
 
     for path in full_manifests:
+        # configs/constraints.txt must pin exactly the recorded environment (flash_attn is installed by URL).
+        recorded = read(path.parent / "execution.json")["packages"]
+        expected = sorted((p for p in recorded if p.split("==")[0].lower().replace("-", "_") != "flash_attn"),
+                          key=str.lower)
+        pins = [line for line in (path.parent / "constraints.txt").read_text(encoding="utf-8").splitlines()
+                if line and not line.startswith("#")]
+        require(pins == expected, path.parent / "constraints.txt")
         src_dir = path.parent.parent / "src"
         for name, expected in read(path)["published_files"].items():
             file = src_dir / name
@@ -199,14 +238,20 @@ def main():
         if not any(part in (".venv", "data", "runs", ".git") for part in doc.relative_to(ROOT).parts)
     ]
     readme_links = set()
+    texts = {doc.resolve(): re.sub(r"```.*?```", "", doc.read_text(encoding="utf-8"), flags=re.S)
+             for doc in md_files}
+    anchors = {doc: heading_anchors(text) for doc, text in texts.items()}
     for doc in md_files:
-        text = re.sub(r"```.*?```", "", doc.read_text(encoding="utf-8"), flags=re.S)
-        for ref in re.findall(r"\]\(([^)]+)\)", text):
-            if not ref.startswith(("http://", "https://", "mailto:", "#")):
-                target = (doc.parent / ref.split("#")[0]).resolve()
-                require(target.exists(), f"{doc} → {ref}")
-                if doc == ROOT / "README.md":
-                    readme_links.add(target)
+        for ref in re.findall(r"\]\(([^)]+)\)", texts[doc.resolve()]):
+            if ref.startswith(("http://", "https://", "mailto:")):
+                continue
+            path, _, fragment = ref.partition("#")
+            target = (doc.parent / path).resolve() if path else doc.resolve()
+            require(target.exists(), f"{doc} → {ref}")
+            if fragment and target in anchors:
+                require(fragment in anchors[target], f"{doc} → {ref} (missing heading anchor)")
+            if path and doc == ROOT / "README.md":
+                readme_links.add(target)
     for doc in md_files:
         if doc != ROOT / "README.md":
             require(doc.resolve() in readme_links, f"README.md missing link to {doc.relative_to(ROOT)}")

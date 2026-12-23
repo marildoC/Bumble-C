@@ -10,13 +10,13 @@ import tempfile
 import threading
 import unittest
 
-from resources import model_release, prepare_layout
+from scripts import model_release, prepare_layout
 
 
 class ResourceTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        path = model_release.HERE / "models.json"
+        path = model_release.REFERENCE / "manifests" / "models.json"
         self.entries = json.loads(path.read_text(encoding="utf-8"))
 
     def test_release_keys_match_published_checkpoints(self):
@@ -32,9 +32,11 @@ class ResourceTests(unittest.TestCase):
 
     def test_cli_selects_reference_accelerated_after_manifest_reordering(self):
         # Exercise the actual CLI with only the requested checkpoint present.
-        resources = self.root / "resources"
-        resources.mkdir()
-        script = resources / "model_release.py"
+        scripts_dir = self.root / "scripts"
+        manifests_dir = self.root / "reference" / "manifests"
+        scripts_dir.mkdir(parents=True)
+        manifests_dir.mkdir(parents=True)
+        script = scripts_dir / "model_release.py"
         shutil.copyfile(model_release.__file__, script)
         entries = sorted(self.entries, key=lambda spec: spec["folder"])
         accelerated = next(spec for spec in entries if spec["folder"] == "03-Accelerated-MTP")
@@ -42,7 +44,7 @@ class ResourceTests(unittest.TestCase):
         checkpoint.parent.mkdir(parents=True)
         checkpoint.write_bytes(b"a")
         accelerated.update(size=1, sha256=hashlib.sha256(b"a").hexdigest())
-        (resources / "models.json").write_text(json.dumps(entries[::-1]))
+        (manifests_dir / "models.json").write_text(json.dumps(entries[::-1]))
         result = subprocess.run(
             [sys.executable, str(script), "verify", "reference-accelerated"], capture_output=True, text=True
         )

@@ -6,6 +6,9 @@ import json
 import shutil
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+REFERENCE = ROOT / "reference"
+MANIFESTS = REFERENCE / "manifests"
 
 
 def install(source, dest):
@@ -25,7 +28,7 @@ def main():
     src = args.folder / "src"
     if not (src / "train.py").exists():
         parser.error("Choose a model directory with a training implementation")
-    ref = HERE / "validation"
+    ref = REFERENCE / "validation"
     for name, spec in json.loads((ref / "manifest.json").read_text()).items():
         if hashlib.sha256((ref / name).read_bytes()).hexdigest() != spec["sha256"]:
             raise ValueError(f"Corrupt reference file {name}")
@@ -35,8 +38,8 @@ def main():
     upstream = args.folder / "configs" / "upstream"
     distribution = upstream / "distribution.json"
     manifest = upstream / "manifest.json"
-    install(distribution if distribution.is_file() else HERE / "distribution.json", src / "distribution.json")
-    install(manifest if manifest.is_file() else HERE / "upstream-manifest.json",
+    install(distribution if distribution.is_file() else MANIFESTS / "distribution.json", src / "distribution.json")
+    install(manifest if manifest.is_file() else MANIFESTS / "upstream-manifest.json",
             src / "baselines" / "manifest.json")
     if (upstream / "3b").is_dir():
         for record in sorted((upstream / "3b").iterdir()):

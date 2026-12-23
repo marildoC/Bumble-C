@@ -123,7 +123,7 @@ def matched(data):
     b.annotate(f"{gap[last]:.6f}".replace("-", "−"), (last, gap[last]),
                xytext=(-6, -28), textcoords="offset points", ha="right",
                fontsize=11, color=FAST, fontweight="bold")
-    save(fig, ROOT / "resources/paired-ce.png")
+    save(fig, ROOT / "assets/paired-ce.png")
 
 
 def compare(data):
@@ -184,7 +184,7 @@ def compare(data):
     fig.legend(*upper.get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(.52, .995),
                frameon=False, ncol=4, fontsize=11.4, labelcolor=INK, markerscale=1.7,
                columnspacing=2.8, handlelength=2.6)
-    save(fig, ROOT / "resources/learning.png")
+    save(fig, ROOT / "assets/learning.png")
 
 
 TARGET = 3.0082439556717873
@@ -235,7 +235,7 @@ def reference(data):
     fig.legend(*upper.get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(.52, .995),
                frameon=False, ncol=4, fontsize=11.4, labelcolor=INK, markerscale=1.7,
                columnspacing=2.2, handlelength=2.6)
-    save(fig, ROOT / "resources/reference-runs.png")
+    save(fig, ROOT / "assets/reference-runs.png")
 
 
 TOKENS_PER_UPDATE = 163_840

@@ -1,6 +1,6 @@
 # Bumble-C · Model Demonstrations
 
-[Project](README.md) · [Proposal](PROPOSAL.md) · [Report](REPORT.md) · [Reproduction guide](resources/README.md)
+[Project](README.md) · [Proposal](PROPOSAL.md) · [Report](REPORT.md) · [Reproduction guide](REPRODUCTION.md)
 
 This document covers Deliverable 6 for all four Track C reference checkpoints hosted in [release `models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0): each model's hypothesis, reproducible evaluation (frozen validation CE and full zero-shot benchmarks), fixed-prompt greedy generation outputs, and a meaningful failure case. All results come from one seed (`1337`) and are development-set results on the public validation set.
 
@@ -18,8 +18,8 @@ Every command runs from the repository root. Pick a model from the table below:
 ### 1. Download and verify (stdlib HTTPS, no external CLI)
 
 ```bash
-python resources/model_release.py fetch "$key"
-python resources/model_release.py verify "$key"
+python scripts/model_release.py fetch "$key"
+python scripts/model_release.py verify "$key"
 ```
 
 Expected output: `Verified <asset>  <sha256>`. Only deserialize trusted checkpoints: full training states include Python objects and are SHA-256 verified before unpickling.
@@ -27,15 +27,15 @@ Expected output: `Verified <asset>  <sha256>`. Only deserialize trusted checkpoi
 ### 2. Frozen validation CE & zero-shot benchmarks (CUDA)
 
 ```bash
-python resources/prepare_layout.py "$model"
+python scripts/prepare_layout.py "$model"
 bash "$model/src/scripts/install.sh"
 source "$model/src/.venv/bin/activate"
 python "$model/src/scripts/evaluate_loss.py" --checkpoint "$model/checkpoints/$asset" \
-  --data-dir resources/validation --device cuda --dtype bf16 --batch-size 20 \
+  --data-dir reference/validation --device cuda --dtype bf16 --batch-size 20 \
   --out "runs/$key-validation.json"
 python -m pip install -r "$model/src/requirements-eval.txt"
 python "$model/src/scripts/evaluate.py" --checkpoint "$model/checkpoints/$asset" \
-  --data-dir resources/validation --batch-size 8 --out "runs/$key-zero-shot.json"
+  --data-dir reference/validation --batch-size 8 --out "runs/$key-zero-shot.json"
 ```
 
 All four frozen evaluations used BF16, batch 20, FlashAttention, and the Liger loss path on an RTX 3090 with PyTorch 2.8.0+cu128 over 262,144 targets and reproduced the trainer's scheduled validation CE exactly (difference `0.000000`). All four zero-shot evaluations scored the complete task sets without `--limit`.
@@ -50,9 +50,9 @@ Fixed prompts:
 3. `Question: Why do leaves change color in autumn?\nAnswer:`
 
 ```bash
-python resources/model_release.py generate "$key" --prompt "The history of science" --tokens 40
-python resources/model_release.py generate "$key" --prompt "The capital of Italy is" --tokens 40
-python resources/model_release.py generate "$key" --prompt $'Question: Why do leaves change color in autumn?\nAnswer:' --tokens 40
+python scripts/model_release.py generate "$key" --prompt "The history of science" --tokens 40
+python scripts/model_release.py generate "$key" --prompt "The capital of Italy is" --tokens 40
+python scripts/model_release.py generate "$key" --prompt $'Question: Why do leaves change color in autumn?\nAnswer:' --tokens 40
 ```
 
 All samples below are base-model continuations, not answers from an instruction-tuned assistant.

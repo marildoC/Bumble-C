@@ -21,7 +21,7 @@ wandb/
 *.zip
 *.tar.gz
 *.bin
-!resources/validation/val_l2.bin
+!reference/validation/val_l2.bin
 **/src/baselines/
 **/src/distribution.json
 .DS_Store

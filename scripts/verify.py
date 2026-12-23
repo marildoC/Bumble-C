@@ -18,6 +18,9 @@ else:
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+REFERENCE = ROOT / "reference"
+MANIFESTS = REFERENCE / "manifests"
+PREFIXES = ROOT / "experiments" / "prefixes"
 BASE_SRC = ROOT / "01-Baseline-MiniPLE" / "src"
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 TASKS = (("hellaswag", "HellaSwag", "acc_norm", 10042),
@@ -152,11 +155,11 @@ def verify_run(row, verified_patched: set[Path]):
 
 
 def main():
-    for name, spec in read(HERE / "validation/manifest.json").items():
-        require(digest(HERE / "validation" / name) == spec["sha256"], name)
+    for name, spec in read(REFERENCE / "validation/manifest.json").items():
+        require(digest(REFERENCE / "validation" / name) == spec["sha256"], name)
     full_manifests = sorted(ROOT.glob("0[1-4]-*/configs/source.json"))
     patched_manifests = sorted((ROOT / "experiments").glob("*/configs/source.json"))
-    patched_manifests += sorted((HERE / "prefixes").glob("*/configs/source.json"))
+    patched_manifests += sorted(PREFIXES.glob("*/configs/source.json"))
     require(len(full_manifests) == 4 and len(patched_manifests) == 16, "source snapshots")
 
     for path in full_manifests:
@@ -186,7 +189,7 @@ def main():
     require(len({r["folder"] for r in runs}) == len(runs) == 17, "experiment count")
     revisions, counts, scored = zip(*(verify_run(row, verified_patched) for row in runs))
     require(all(rev == revisions[0] for rev in revisions), "benchmark revisions")
-    models = index_models(read(HERE / "models.json"))
+    models = index_models(read(MANIFESTS / "models.json"))
     for spec in models.values():
         folder = ROOT / spec["folder"]
         require(spec == read(folder / "checkpoints/manifest.json"), folder)

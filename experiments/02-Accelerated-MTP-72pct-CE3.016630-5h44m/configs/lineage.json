@@ -4,7 +4,7 @@
     "from_update": 0,
     "through_update": 4250,
     "segment": "a8a54ade86b14c09bd7be9a0c0b6e388",
-    "source": "../../resources/prefixes/double/src",
+    "source": "../prefixes/double/src",
     "seconds": 6891.212736223,
     "clock": "checkpoint save"
   },
@@ -13,7 +13,7 @@
     "from_update": 4250,
     "through_update": 6000,
     "segment": "5ddf275cf4bf4ff19dc0bcf35a7029d7",
-    "source": "../../resources/prefixes/continuation/src",
+    "source": "../prefixes/continuation/src",
     "seconds": 2984.297979429,
     "clock": "checkpoint save"
   },

@@ -4,7 +4,7 @@
     "from_update": 0,
     "through_update": 3000,
     "segment": "26537e5b96d644599ba6e8c15dcb3382",
-    "source": "../../resources/prefixes/normuon/src",
+    "source": "../prefixes/normuon/src",
     "seconds": 6749.991073772,
     "clock": "process exit"
   },

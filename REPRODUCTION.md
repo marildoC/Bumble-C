@@ -1,20 +1,20 @@
 # Reproduction guide
 
-[Project](../README.md) · [Report](../REPORT.md) · [Demonstrations](../DEMONSTRATIONS.md) · [All experiments](../experiments/README.md) · [Release manifests](models.json) · [Source credits](../NOTICE.md)
+[Project](README.md) · [Report](REPORT.md) · [Demonstrations](DEMONSTRATIONS.md) · [All experiments](experiments/README.md) · [Release manifests](reference/manifests/models.json) · [Source credits](NOTICE.md)
 
 ## Verify results offline & run tests
 
 From the repository root (Python 3.12):
 
 ```bash
-python resources/verify.py                                 # Offline integrity check (stdlib only): snapshots, curves, scores, manifests & all MD links
+python scripts/verify.py                                   # Offline integrity check (stdlib only): snapshots, curves, scores, manifests & all MD links
 python -m unittest discover -s tests -v                    # Core, MTP, FP16, schedule & resource unit tests (PyTorch 2.8, NumPy)
-python resources/prepare_layout.py 04-Fast16               # Stage frozen validation & upstream reference files for Fast16
+python scripts/prepare_layout.py 04-Fast16                 # Stage frozen validation & upstream reference files for Fast16
 (cd 04-Fast16/src && python -m unittest discover -s tests) # Fast16 CPU/CUDA unit tests
-python resources/figures.py                                # Optional: rebuild figures (requires matplotlib)
+python scripts/figures.py                                  # Optional: rebuild figures (requires matplotlib)
 ```
 
-The repo includes the [frozen validation set](validation/), [corpus recipe](corpus.json), [historical training digests](track_c_manifest.json), and [raw reference-suite records](reference-runs/). Each run directory records:
+The repo includes the [frozen validation set](reference/validation/), [corpus recipe](reference/manifests/corpus.json), [historical training digests](reference/manifests/track_c_manifest.json), and [raw reference-suite records](reference/track-c-suite-logs/). Each run directory records:
 
 | File | Contents |
 |:--|:--|
@@ -31,7 +31,7 @@ Track C reference runs (`01`–`04`) also include `results/result.json`, `result
 Exact commands to download the data, build the environment, train each of the four reference runs, and evaluate and use the result. Run every block from the **repository root** unless it starts with `cd`. One RTX 3090 (24 GB) at 350 W, about 12 GB of free disk for the data download and about 1.4 GB per saved checkpoint.
 
 > **Checked on 17 December 2026, without a GPU.**
-> - **Data:** the course download, its checksums against [`data.sha256`](data.sha256), `prepare_layout.py` and `train.py --validate-data-only` passed for all four runs, and the launcher's `freeze` and `verify` passed for the three suite runs.
+> - **Data:** the course download, its checksums against [`data.sha256`](reference/manifests/data.sha256), `prepare_layout.py` and `train.py --validate-data-only` passed for all four runs, and the launcher's `freeze` and `verify` passed for the three suite runs.
 > - **Inference:** the CPU checkpoint commands (`fetch`, `verify`, `generate`) ran.
 > - **Not run here:** the installer, training, CUDA evaluation and native generation need the RTX 3090 stack. Their commands are the ones recorded in each run's `configs/execution.json` and `results/result.json`, with paths made relative.
 
@@ -44,7 +44,7 @@ REPO="$PWD"
 DATA="$REPO/data/ultrafineweb_3b"
 git clone https://github.com/spindro/miniple-challenge.git ../miniple-challenge
 python3 ../miniple-challenge/scripts/download_data.py --data-dir "$DATA"
-(cd "$DATA" && sha256sum --check "$REPO/resources/data.sha256")
+(cd "$DATA" && sha256sum --check "$REPO/reference/manifests/data.sha256")
 ```
 
 All six lines must print `OK`. The downloaded `metadata.json` differs from the one written by our own preparation. Only the training streams, tokenizer and validation bytes are compared, as in the course protocol.
@@ -68,7 +68,7 @@ All run folders pin the same `requirements.txt`. Pick the folder of the run to r
 
 ```bash
 model=03-Accelerated-MTP
-python3 resources/prepare_layout.py "$model"     # installs the frozen validation set and tokenizer into src/
+python3 scripts/prepare_layout.py "$model"     # installs the frozen validation set and tokenizer into src/
 cd "$model/src"
 bash scripts/install.sh                          # Python 3.12 venv: PyTorch 2.8.0 + CUDA 12.8, FlashAttention, Liger
 source .venv/bin/activate
@@ -144,7 +144,7 @@ bash scripts/train.sh
 
 #### Fast16 launcher variables
 
-Recorded in [`04-Fast16/configs/execution.json`](../04-Fast16/configs/execution.json):
+Recorded in [`04-Fast16/configs/execution.json`](04-Fast16/configs/execution.json):
 
 | Variable | Value | Effect |
 |:--|:--|:--|
@@ -165,7 +165,7 @@ Recorded in [`04-Fast16/configs/execution.json`](../04-Fast16/configs/execution.
 - `final_l3_mix.pt` instead, if the target is missed.
 - Milestones and the corpus-boundary states `mix_start.pt` and `stage1_end.pt`.
 
-The published runs are indexed in [`experiments/README.md`](../experiments/README.md). Timings depend on the GPU, driver and cooling; CE at the same update should agree up to numerical noise.
+The published runs are indexed in [`experiments/README.md`](experiments/README.md). Timings depend on the GPU, driver and cooling; CE at the same update should agree up to numerical noise.
 
 ### 4. Evaluate
 
@@ -173,10 +173,10 @@ From the run's `src/` with its environment active. Replace `CKPT` with the train
 
 ```bash
 CKPT="$OUT/target.pt"
-python scripts/evaluate_loss.py --checkpoint "$CKPT" --data-dir "$REPO/resources/validation" \
+python scripts/evaluate_loss.py --checkpoint "$CKPT" --data-dir "$REPO/reference/validation" \
   --device cuda --dtype bf16 --batch-size 20 --out "$OUT/frozen-validation.json"
 python -m pip install -r requirements-eval.txt  # pinned lm-evaluation-harness; PyTorch must stay unchanged
-python scripts/evaluate.py --checkpoint "$CKPT" --data-dir "$REPO/resources/validation" \
+python scripts/evaluate.py --checkpoint "$CKPT" --data-dir "$REPO/reference/validation" \
   --batch-size 8 --out "$OUT/benchmarks.json"
 ```
 
@@ -187,34 +187,34 @@ The frozen CE must match the trainer's qualifying validation within 1e-3. For th
 **Download and verify** a released state over HTTPS (Python standard library `urllib.request`, no external CLI required; the file lands in `<model>/checkpoints/`):
 
 ```bash
-python resources/model_release.py fetch reference-accelerated     # or fast16, reference-original, reference-baseline
-python resources/model_release.py verify reference-accelerated
+python scripts/model_release.py fetch reference-accelerated     # or fast16, reference-original, reference-baseline
+python scripts/model_release.py verify reference-accelerated
 ```
 
 | CLI key | Model folder | Checkpoint file |
 |:--|:--|:--|
-| `reference-baseline` | [`01-Baseline-MiniPLE/checkpoints/`](../01-Baseline-MiniPLE/checkpoints/) | `reference-baseline-miniple-18310.pt` |
-| `reference-original` | [`02-Original-MTP/checkpoints/`](../02-Original-MTP/checkpoints/) | `reference-original-mtp-18000.pt` |
-| `reference-accelerated` | [`03-Accelerated-MTP/checkpoints/`](../03-Accelerated-MTP/checkpoints/) | `reference-accelerated-mtp-17500.pt` |
-| `fast16` | [`04-Fast16/checkpoints/`](../04-Fast16/checkpoints/) | `reference-fast16-17750.pt` |
+| `reference-baseline` | [`01-Baseline-MiniPLE/checkpoints/`](01-Baseline-MiniPLE/checkpoints/) | `reference-baseline-miniple-18310.pt` |
+| `reference-original` | [`02-Original-MTP/checkpoints/`](02-Original-MTP/checkpoints/) | `reference-original-mtp-18000.pt` |
+| `reference-accelerated` | [`03-Accelerated-MTP/checkpoints/`](03-Accelerated-MTP/checkpoints/) | `reference-accelerated-mtp-17500.pt` |
+| `fast16` | [`04-Fast16/checkpoints/`](04-Fast16/checkpoints/) | `reference-fast16-17750.pt` |
 
 Manual downloads from [release `models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) go in `<model>/checkpoints/` without renaming (or pass `--checkpoint PATH`).
 
 **CPU generation**, portable FP32 path with greedy decoding (needs `torch`, `numpy`, `tokenizers==0.23.3`):
 
 ```bash
-python resources/model_release.py generate reference-accelerated --prompt "The history of science" --tokens 40
+python scripts/model_release.py generate reference-accelerated --prompt "The history of science" --tokens 40
 ```
 
 **CUDA generation**, native KV-cache path. Run from the run's `src/` with its environment active; `--temperature 0` selects greedy decoding.
 
 ```bash
 python scripts/generate.py --checkpoint ../checkpoints/reference-accelerated-mtp-17500.pt \
-  --data-dir "$REPO/resources/validation" --prompt "The history of science" \
+  --data-dir "$REPO/reference/validation" --prompt "The history of science" \
   --max-new-tokens 64 --temperature 0
 ```
 
-[DEMONSTRATIONS.md](../DEMONSTRATIONS.md) lists fixed prompts and recorded outputs for all four checkpoints. Load only trusted checkpoints: full training states are unpickled.
+[DEMONSTRATIONS.md](DEMONSTRATIONS.md) lists fixed prompts and recorded outputs for all four checkpoints. Load only trusted checkpoints: full training states are unpickled.
 
 ## CUDA environment & scoring from repository root
 
@@ -225,13 +225,13 @@ model=03-Accelerated-MTP
 ckpt="$model/checkpoints/reference-accelerated-mtp-17500.pt"
 bash "$model/src/scripts/install.sh"
 source "$model/src/.venv/bin/activate"
-python resources/model_release.py verify reference-accelerated
+python scripts/model_release.py verify reference-accelerated
 python "$model/src/scripts/evaluate_loss.py" --checkpoint "$ckpt" \
-  --data-dir resources/validation --device cuda --dtype bf16 --batch-size 20 \
+  --data-dir reference/validation --device cuda --dtype bf16 --batch-size 20 \
   --out runs/accelerated-validation.json
 python -m pip install -r "$model/src/requirements-eval.txt"
 python "$model/src/scripts/evaluate.py" --checkpoint "$ckpt" \
-  --data-dir resources/validation --batch-size 8 --out runs/accelerated-zero-shot.json
+  --data-dir reference/validation --batch-size 8 --out runs/accelerated-zero-shot.json
 ```
 
 Evaluation requires network access or cached datasets (leave `--limit` unset; use a separate venv if harness dependencies conflict with training).
@@ -241,7 +241,7 @@ Evaluation requires network access or cached datasets (leave `--limit` unset; us
 Reconstruct training shards and freeze a local manifest (requires network access, disk space, and CPU time):
 
 ```bash
-python resources/prepare_layout.py 01-Baseline-MiniPLE
+python scripts/prepare_layout.py 01-Baseline-MiniPLE
 cd 01-Baseline-MiniPLE/src
 bash scripts/install.sh && source .venv/bin/activate
 python scripts/verify_artifacts.py --checkpoints none
@@ -261,21 +261,21 @@ GPU_ID=0 OUT_DIR=runs/new-control bash scripts/train.sh --track-c
 
 ## Shared prefixes & training constraints
 
-Exploratory branches inside [`experiments/`](../experiments/) inherit from three archived prefix snapshots in [`resources/prefixes/`](prefixes/) (each stored as `configs/changes.patch` against `01-Baseline-MiniPLE/src`; see [reconstruction instructions](../experiments/README.md#reconstructing-exploratory-code-configschangespatch)):
+Exploratory branches inside [`experiments/`](experiments/) inherit from three archived prefix snapshots in [`experiments/prefixes/`](experiments/prefixes/) (each stored as `configs/changes.patch` against `01-Baseline-MiniPLE/src`; see [reconstruction instructions](experiments/README.md#reconstructing-exploratory-code-configschangespatch)):
 
 | Prefix | Updates | Role |
 |:--|:--|:--|
-| [`prefixes/normuon/`](prefixes/normuon/) | 1–6,000 | NorMuon single-token prefix feeding [`08-Matched-Dense-Control`](../experiments/08-Matched-Dense-Control-CE3.093945-5h58m/) and [`09-Short-Dense`](../experiments/09-Short-Dense-CE3.101557-5h38m/) (after 6,000), and [`10-Early-Full-Vocabulary`](../experiments/10-Early-Full-Vocabulary-CE3.101658-5h50m/) (after 3,000). |
-| [`prefixes/double/`](prefixes/double/) | 1–4,250 | Doubled-rate FP16 MTP prefix; only updates 1–4,250 feed [`02-Accelerated-MTP-72pct`](../experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/). |
-| [`prefixes/continuation/`](prefixes/continuation/) | 4,251–6,000 | Continuation inheriting the 4,250 checkpoint before the 72% learning-rate drop in [`02-Accelerated-MTP-72pct`](../experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/) (see [cooldown.json](../experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/cooldown.json) and [lineage.json](../experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/lineage.json)). |
+| [`prefixes/normuon/`](experiments/prefixes/normuon/) | 1–6,000 | NorMuon single-token prefix feeding [`08-Matched-Dense-Control`](experiments/08-Matched-Dense-Control-CE3.093945-5h58m/) and [`09-Short-Dense`](experiments/09-Short-Dense-CE3.101557-5h38m/) (after 6,000), and [`10-Early-Full-Vocabulary`](experiments/10-Early-Full-Vocabulary-CE3.101658-5h50m/) (after 3,000). |
+| [`prefixes/double/`](experiments/prefixes/double/) | 1–4,250 | Doubled-rate FP16 MTP prefix; only updates 1–4,250 feed [`02-Accelerated-MTP-72pct`](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/). |
+| [`prefixes/continuation/`](experiments/prefixes/continuation/) | 4,251–6,000 | Continuation inheriting the 4,250 checkpoint before the 72% learning-rate drop in [`02-Accelerated-MTP-72pct`](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/) (see [cooldown.json](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/cooldown.json) and [lineage.json](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/lineage.json)). |
 
-- **Released checkpoints vs. intermediate states:** The four release files are final endpoints of the reference runs; reproducing exact historical mid-run forks requires recreating intermediate parent states and receipts (optional `--receipts NEW_DIR` on `prepare_layout.py` stages archived hardware receipts for [`05-Original-MTP`](../experiments/05-Original-MTP-CE3.084107-5h46m/)).
-- **From-scratch reference runs:** `01`–`04` train from scratch on training streams matching the SHA-256 digests in [track_c_manifest.json](track_c_manifest.json) (their metadata fingerprints differ because shards were prepared separately; see [data-verify.json](reference-runs/data-verify.json)). Each suite run (`01`–`03`) already has `configs/matched-schedule.patch` applied (`--stop-on-target`, `--matched-schedule`).
+- **Released checkpoints vs. intermediate states:** The four release files are final endpoints of the reference runs; reproducing exact historical mid-run forks requires recreating intermediate parent states and receipts (optional `--receipts NEW_DIR` on `prepare_layout.py` stages archived hardware receipts for [`05-Original-MTP`](experiments/05-Original-MTP-CE3.084107-5h46m/)).
+- **From-scratch reference runs:** `01`–`04` train from scratch on training streams matching the SHA-256 digests in [track_c_manifest.json](reference/manifests/track_c_manifest.json) (their metadata fingerprints differ because shards were prepared separately; see [data-verify.json](reference/track-c-suite-logs/data-verify.json)). Each suite run (`01`–`03`) already has `configs/matched-schedule.patch` applied (`--stop-on-target`, `--matched-schedule`).
 - **Sanitized machine bindings:** Hardware GPU UUIDs were removed from published code. Launchers checking a specific GPU read `MINIPLE_GPU_UUID` (`export MINIPLE_GPU_UUID="$(nvidia-smi -i 0 --query-gpu=uuid --format=csv,noheader)"`). Multirate evaluation respects `EVAL_PYTHON`.
 
 ## Measurement limits
 
-- **Validation metric:** Average natural-log next-token CE over `128 × 2,048` fixed full-vocabulary targets (`perplexity = exp(CE)`). Auxiliary MTP labels never inflate token counts. Sampled training losses are comparable only within matching objectives. An audit flagged **8,987 exact-matched targets (3.43%)** overlapping training data ([overlap_audit.json](overlap_audit.json)).
+- **Validation metric:** Average natural-log next-token CE over `128 × 2,048` fixed full-vocabulary targets (`perplexity = exp(CE)`). Auxiliary MTP labels never inflate token counts. Sampled training losses are comparable only within matching objectives. An audit flagged **8,987 exact-matched targets (3.43%)** overlapping training data ([overlap_audit.json](reference/manifests/overlap_audit.json)).
 - **Wall clock:** Includes process startup, compilation, scheduled validations, inherited prefix time, and checkpoint writes to the endpoint; excludes idle gaps and post-hoc benchmarks.
 - **Comparability:** All runs use a single seed (`1337`). Exploratory runs used 300 W / 310 W limits and mostly shorter horizons; the four Track C reference runs standardize on 350 W and the 18,310-update schedule.
 - **Zero-shot scoring:** HellaSwag (10,042) and ARC-Challenge (1,172) use length-normalized accuracy; PIQA (1,838) and ARC-Easy (2,376) use raw accuracy. Deltas are computed from unrounded values; paired analysis reflects evaluation variance for fixed checkpoints, not training-seed variance.

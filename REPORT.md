@@ -46,17 +46,17 @@ All results come from one seed and the public development validation set.
 - **Same GPU:** the reference baseline and both MTP runs share one physical GPU. Fast16 ran on another RTX 3090 (8 Inductor compile threads vs. 4 in the suite).
 - **Patch:** each suite run applies a [small patch](03-Accelerated-MTP/configs/matched-schedule.patch) to its published snapshot. It sets the course target, adds `--stop-on-target` and, for MTP, `--matched-schedule`, which replaces the earlier shortened MTP schedules with the reference one.
 
-**Reference suite procedure (`rtx3090_matched_all`).** Fast16 ran first on one rented RTX 3090. The other three arms (`01-Baseline-MiniPLE`, `02-Original-MTP`, `03-Accelerated-MTP`) then ran sequentially (~31 h total) on a second rented RTX 3090 with cold compiler caches and a shared corpus ([suite plan](resources/reference-runs/suite.json)):
-1. Ran the repository unit tests on GPU ([log](resources/reference-runs/gpu-unit-tests.txt)).
-2. Materialized each published snapshot, verified SHA-256 digests, and applied `configs/matched-schedule.patch` ([record](resources/reference-runs/materialized.json)).
-3. Prepared the 3B corpus once and verified stream, tokenizer, and validation digests against the canonical hashes ([verification](resources/reference-runs/data-verify.json)).
+**Reference suite procedure (`rtx3090_matched_all`).** Fast16 ran first on one rented RTX 3090. The other three arms (`01-Baseline-MiniPLE`, `02-Original-MTP`, `03-Accelerated-MTP`) then ran sequentially (~31 h total) on a second rented RTX 3090 with cold compiler caches and a shared corpus ([suite plan](reference/track-c-suite-logs/suite.json)):
+1. Ran the repository unit tests on GPU ([log](reference/track-c-suite-logs/gpu-unit-tests.txt)).
+2. Materialized each published snapshot, verified SHA-256 digests, and applied `configs/matched-schedule.patch` ([record](reference/track-c-suite-logs/materialized.json)).
+3. Prepared the 3B corpus once and verified stream, tokenizer, and validation digests against the canonical hashes ([verification](reference/track-c-suite-logs/data-verify.json)).
 4. Ran a 250-update pilot before each full run.
-5. Installed the pinned evaluation harness without modifying PyTorch ([record](resources/reference-runs/harness.json)) and scored each submission checkpoint (`target.pt` or endpoint) on frozen CE (BF16, batch 20) and all four zero-shot tasks (batch 8, full sets).
-6. Verified all acceptance gates: frozen CE within `1e-3` of trainer CE, complete benchmarks, zero truncated requests, clean completion ([summary](resources/reference-runs/matched_summary.json)).
+5. Installed the pinned evaluation harness without modifying PyTorch ([record](reference/track-c-suite-logs/harness.json)) and scored each submission checkpoint (`target.pt` or endpoint) on frozen CE (BF16, batch 20) and all four zero-shot tasks (batch 8, full sets).
+6. Verified all acceptance gates: frozen CE within `1e-3` of trainer CE, complete benchmarks, zero truncated requests, clean completion ([summary](reference/track-c-suite-logs/matched_summary.json)).
 
 **Parameter inventory.** For every model: 146,496,016 parameters in total, trainable, active per token and deployed. Auxiliary parameters: 0. Tied embeddings are counted once. The size band is ±10%.
 
-**Lineage.** Every reference run trains from scratch with no parent checkpoint. Its source is the published snapshot plus the patch, and the published source is checked against the copy archived at launch ([materialization record](resources/reference-runs/materialized.json)). The training streams, tokenizer and validation bytes match the course canonical `baselines/3b/data.sha256` ([verification](resources/reference-runs/data-verify.json)).
+**Lineage.** Every reference run trains from scratch with no parent checkpoint. Its source is the published snapshot plus the patch, and the published source is checked against the copy archived at launch ([materialization record](reference/track-c-suite-logs/materialized.json)). The training streams, tokenizer and validation bytes match the course canonical `baselines/3b/data.sha256` ([verification](reference/track-c-suite-logs/data-verify.json)).
 
 **Token accounting.** Each update consumes 163,840 ordinary positions. Consumed tokens equal update × 163,840, with no replay. MTP's extra targets are counted separately and not as tokens: 489,707,143 second-token and 244,361,269 third-token targets, all before update 3,000. Per-file consumption is in each `result.json`.
 
@@ -84,21 +84,21 @@ The GPU UUIDs are removed from the published records.
 **Data and correctness checks**, from the repository root:
 
 ```bash
-python resources/verify.py                                 # records, hashes and links (standard library only)
+python scripts/verify.py                                   # records, hashes and links (standard library only)
 python -m unittest discover -s tests -v                    # MiniPLE, both MTP objectives, FP16 handling, schedules
-python resources/prepare_layout.py 04-Fast16               # stage frozen validation & upstream baseline files
+python scripts/prepare_layout.py 04-Fast16                 # stage frozen validation & upstream baseline files
 (cd 04-Fast16/src && python -m unittest discover -s tests) # Fast16 kernels and heads (CPU)
 ```
 
-**Data, environment, training, evaluation and inference.** The [reproduction guide](resources/README.md#reproduce-the-reference-runs) gives the exact commands for all four reference runs. On 17 December 2026 we checked on CPU that the course's prepared corpus works with every run's own code. The checks were the download and checksums, `prepare_layout.py`, `train.py --validate-data-only` for all four runs, and the launcher's corpus `freeze` and `verify` for the three suite runs. The GPU steps are the recorded commands of the runs.
+**Data, environment, training, evaluation and inference.** The [reproduction guide](REPRODUCTION.md#reproduce-the-reference-runs) gives the exact commands for all four reference runs. On 17 December 2026 we checked on CPU that the course's prepared corpus works with every run's own code. The checks were the download and checksums, `prepare_layout.py`, `train.py --validate-data-only` for all four runs, and the launcher's corpus `freeze` and `verify` for the three suite runs. The GPU steps are the recorded commands of the runs.
 
 ```bash
 REPO="$PWD"; DATA="$REPO/data/ultrafineweb_3b"
 git clone https://github.com/spindro/miniple-challenge.git ../miniple-challenge
 python3 ../miniple-challenge/scripts/download_data.py --data-dir "$DATA"
-(cd "$DATA" && sha256sum --check "$REPO/resources/data.sha256")
+(cd "$DATA" && sha256sum --check "$REPO/reference/manifests/data.sha256")
 model=03-Accelerated-MTP
-python3 resources/prepare_layout.py "$model"
+python3 scripts/prepare_layout.py "$model"
 cd "$model/src" && bash scripts/install.sh && source .venv/bin/activate
 CUDA_VISIBLE_DEVICES="" python -u train.py --data-dir "$DATA" --validate-data-only
 python scripts/track_c_launch.py freeze "$DATA"
@@ -114,7 +114,7 @@ python scripts/track_c_launch.py launch "$DATA" --out "$OUT" -- \
   --range-scaled-mlp --accelerator fp16 --matched-schedule --stop-on-target
 ```
 
-**The other runs.** `02-Original-MTP` and `01-Baseline-MiniPLE` differ only in folder and arguments: `--lr 6e-4 --muon-lr 8e-4`, without `--range-scaled-mlp --accelerator fp16`, and the baseline also without `--normuon --future-supervision candidate --matched-schedule`. Fast16 runs from `04-Fast16/src` through `scripts/train.sh` with its recorded launcher variables (documented in [resources/README.md](resources/README.md#fast16-launcher-variables)). The full recorded commands are in each run's `results/result.json`. In the suite they ran with `/root/bumble/...` absolute paths.
+**The other runs.** `02-Original-MTP` and `01-Baseline-MiniPLE` differ only in folder and arguments: `--lr 6e-4 --muon-lr 8e-4`, without `--range-scaled-mlp --accelerator fp16`, and the baseline also without `--normuon --future-supervision candidate --matched-schedule`. Fast16 runs from `04-Fast16/src` through `scripts/train.sh` with its recorded launcher variables (documented in [REPRODUCTION.md](REPRODUCTION.md#fast16-launcher-variables)). The full recorded commands are in each run's `results/result.json`. In the suite they ran with `/root/bumble/...` absolute paths.
 
 **Training-stream digests:**
 - `stage1_l2.bin` `9f00d14a…`
@@ -124,7 +124,7 @@ python scripts/track_c_launch.py launch "$DATA" --out "$OUT" -- \
 - tokenizer `78025606…`
 - validation `cd9b0e5c…`
 
-Full values: [track_c_manifest.json](resources/track_c_manifest.json).
+Full values: [track_c_manifest.json](reference/manifests/track_c_manifest.json).
 
 **Evaluation and inference.** [DEMONSTRATIONS.md](DEMONSTRATIONS.md) gives the exact commands for HTTPS download and SHA-256 verification, frozen CE, zero-shot scoring and fixed-prompt generation for all four checkpoints hosted in [release `models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0).
 
@@ -194,7 +194,7 @@ The table above uses each task's course metric: `acc_norm` for HellaSwag and ARC
 - validation CE against elapsed time (`ce-vs-time.png`);
 - training objectives split by type and candidate count (`training-loss.png`).
 
-Each plot marks the target and the schedule and data boundaries. The plots are in `results/plots/` of [`01-Baseline-MiniPLE`](01-Baseline-MiniPLE/results/plots/), [`02-Original-MTP`](02-Original-MTP/results/plots/), [`03-Accelerated-MTP`](03-Accelerated-MTP/results/plots/) and [`04-Fast16`](04-Fast16/results/plots/) (plus five extra Fast16 development diagnostic plots in [`04-Fast16/results/plots/diagnostics/`](04-Fast16/results/plots/diagnostics/)), with the [overview figure](resources/reference-runs.png) and [paired short-horizon MTP plot](resources/paired-ce.png). Full benchmark outputs are in each run's `results/benchmarks.json`.
+Each plot marks the target and the schedule and data boundaries. The plots are in `results/plots/` of [`01-Baseline-MiniPLE`](01-Baseline-MiniPLE/results/plots/), [`02-Original-MTP`](02-Original-MTP/results/plots/), [`03-Accelerated-MTP`](03-Accelerated-MTP/results/plots/) and [`04-Fast16`](04-Fast16/results/plots/) (plus five extra Fast16 development diagnostic plots in [`04-Fast16/results/plots/diagnostics/`](04-Fast16/results/plots/diagnostics/)), with the [overview figure](assets/reference-runs.png) and [paired short-horizon MTP plot](assets/paired-ce.png). Full benchmark outputs are in each run's `results/benchmarks.json`.
 
 **Historical reference numbers, kept separate.**
 - *Supplied assignment control* (instructor run, not ours): 3.0082439556717873 at its endpoint in 38,103.96 s at 390 W. It defines the target. Its timing is not matched to ours, and it saved no first-crossing checkpoint.
@@ -247,7 +247,7 @@ Each plot marks the target and the schedule and data boundaries. The plots are i
 - Fast16's time to target has no matched baseline.
 - FP16 execution and doubled rates are not isolated at full length.
 - The tuning budget favoured the candidates.
-- The validation set overlaps the training data for 3.43% of targets ([audit](resources/overlap_audit.json)). This is the same for every run.
+- The validation set overlaps the training data for 3.43% of targets ([audit](reference/manifests/overlap_audit.json)). This is the same for every run.
 - The exploratory runs are not Track C results.
 
 **Next experiment.** The largest open question is the ordering and size of the gap between the two fast recipes. One suite on a single RTX 3090 would answer it: Fast16, accelerated MTP and the baseline back to back, ideally with a second seed for each. A single extra run separating FP16 from the doubled rates (accelerated MTP at the original rates) would resolve the coupling.
@@ -258,10 +258,10 @@ Each plot marks the target and the schedule and data boundaries. The plots are i
 |:--|:--|
 | Proposal, report, demonstrations | [PROPOSAL.md](PROPOSAL.md), [REPORT.md](REPORT.md), [DEMONSTRATIONS.md](DEMONSTRATIONS.md) |
 | Reference-run folders: `src/`, `configs/`, `checkpoints/`, `results/` (`metrics.jsonl`, `validation.csv`, `training.jsonl`, `evaluation.json`, `benchmarks.json`, `result.json`, `target.json`, `plots/`, `LEDGER.md`) | [`01-Baseline-MiniPLE/`](01-Baseline-MiniPLE/), [`02-Original-MTP/`](02-Original-MTP/), [`03-Accelerated-MTP/`](03-Accelerated-MTP/), [`04-Fast16/`](04-Fast16/) |
-| Raw suite records: plan, summary, data verification, harness, materialization, GPU test log | [`resources/reference-runs/`](resources/reference-runs/) |
+| Raw suite records: plan, summary, data verification, harness, materialization, GPU test log | [`reference/track-c-suite-logs/`](reference/track-c-suite-logs/) |
 | Ledgers & changelog | [Suite](01-Baseline-MiniPLE/results/LEDGER.md), [Original MTP](02-Original-MTP/results/LEDGER.md), [Accelerated MTP](03-Accelerated-MTP/results/LEDGER.md), [Fast16](04-Fast16/results/LEDGER.md) & [changelog](04-Fast16/results/CHANGELOG.md) |
 | Exploratory runs and 17-run comparison table | [`experiments/README.md`](experiments/README.md), [`experiments/results.csv`](experiments/results.csv) |
-| Checks & reproduction | [`resources/verify.py`](resources/verify.py), [`tests/`](tests/), [`04-Fast16/src/tests/`](04-Fast16/src/tests/), [`resources/README.md`](resources/README.md) |
+| Checks & reproduction | [`scripts/verify.py`](scripts/verify.py), [`tests/`](tests/), [`04-Fast16/src/tests/`](04-Fast16/src/tests/), [`REPRODUCTION.md`](REPRODUCTION.md) |
 | Checkpoints, release [`models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0) | `reference-baseline-miniple-18310.pt` `f59d25b1…b90d`, `reference-original-mtp-18000.pt` `5d5501c7…16ca`, `reference-accelerated-mtp-17500.pt` `9bd22b0d…4b80`, `reference-fast16-17750.pt` `c0752f89…f523`; full digests in each `checkpoints/manifest.json` |
 
 **Supplied assignment control.** We cite it only for the target and as historical context, not as our control. It is the course's 3B run: source commit `ab78ea34`, checkpoint `miniple-3b.pt` (SHA-256 `c548e59d…905a`) in release v1.1.0. Our training streams match its canonical `baselines/3b/data.sha256`. It was supplied, not run by us. Its timing is not matched to ours, so every time comparison in this report uses our own reference baseline.

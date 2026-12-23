@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+REFERENCE = ROOT / "reference"
 REPO = "marildoC/Bumble-C"
 CHUNK_BYTES = 1024 * 1024
 PROGRESS_STEP_BYTES = 64 * 1024 * 1024
@@ -88,7 +89,7 @@ def generate(spec, path, prompt, count):
     from model import MiniPLE, MiniPLEConfig
     from tokenizer_utils import load_fixed_nanochat_tokenizer
 
-    reference = HERE / "validation"
+    reference = REFERENCE / "validation"
     verify(reference / "tokenizer.json", json.loads(
         (reference / "manifest.json").read_text())["tokenizer.json"])
     tokenizer, _ = load_fixed_nanochat_tokenizer(reference)
@@ -129,7 +130,7 @@ def main():
     parser.add_argument("--prompt", default="The history of science")
     parser.add_argument("--tokens", type=int, default=16)
     args = parser.parse_args()
-    entries = json.loads((HERE / "models.json").read_text(encoding="utf-8"))
+    entries = json.loads((REFERENCE / "manifests" / "models.json").read_text(encoding="utf-8"))
     spec = index_models(entries)[args.model]
     target = args.checkpoint or ROOT / spec["folder"] / "checkpoints" / spec["asset"]
     if args.action == "generate":

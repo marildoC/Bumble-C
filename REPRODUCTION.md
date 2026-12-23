@@ -14,7 +14,7 @@ python scripts/prepare_layout.py 04-Fast16                 # Stage frozen valida
 python scripts/figures.py                                  # Optional: rebuild figures (requires matplotlib)
 ```
 
-The repo includes the [frozen validation set](reference/validation/), [corpus recipe](reference/manifests/corpus.json), [historical training digests](reference/manifests/track_c_manifest.json), and [raw reference-suite records](reference/track-c-suite-logs/). Each run directory records:
+The repo includes the [frozen validation set](reference/validation/), [corpus recipe](reference/manifests/corpus.json), [historical training digests](reference/manifests/track_c_manifest.json), and [raw reference-suite records](reference/final-run-logs/). Each run directory records:
 
 | File | Contents |
 |:--|:--|
@@ -270,7 +270,7 @@ Exploratory branches inside [`experiments/`](experiments/) inherit from three ar
 | [`prefixes/continuation/`](experiments/prefixes/continuation/) | 4,251–6,000 | Continuation inheriting the 4,250 checkpoint before the 72% learning-rate drop in [`02-Accelerated-MTP-72pct`](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/) (see [cooldown.json](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/cooldown.json) and [lineage.json](experiments/02-Accelerated-MTP-72pct-CE3.016630-5h44m/configs/lineage.json)). |
 
 - **Released checkpoints vs. intermediate states:** The four release files are final endpoints of the reference runs; reproducing exact historical mid-run forks requires recreating intermediate parent states and receipts (optional `--receipts NEW_DIR` on `prepare_layout.py` stages archived hardware receipts for [`05-Original-MTP`](experiments/05-Original-MTP-CE3.084107-5h46m/)).
-- **From-scratch reference runs:** `01`–`04` train from scratch on training streams matching the SHA-256 digests in [track_c_manifest.json](reference/manifests/track_c_manifest.json) (their metadata fingerprints differ because shards were prepared separately; see [data-verify.json](reference/track-c-suite-logs/data-verify.json)). Each suite run (`01`–`03`) already has `configs/matched-schedule.patch` applied (`--stop-on-target`, `--matched-schedule`).
+- **From-scratch reference runs:** `01`–`04` train from scratch on training streams matching the SHA-256 digests in [track_c_manifest.json](reference/manifests/track_c_manifest.json) (their metadata fingerprints differ because shards were prepared separately; see [data-verify.json](reference/final-run-logs/data-verify.json)). Each suite run (`01`–`03`) already has `configs/matched-schedule.patch` applied (`--stop-on-target`, `--matched-schedule`).
 - **Sanitized machine bindings:** Hardware GPU UUIDs were removed from published code. Launchers checking a specific GPU read `MINIPLE_GPU_UUID` (`export MINIPLE_GPU_UUID="$(nvidia-smi -i 0 --query-gpu=uuid --format=csv,noheader)"`). Multirate evaluation respects `EVAL_PYTHON`.
 
 ## Measurement limits

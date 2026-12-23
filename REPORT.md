@@ -46,17 +46,17 @@ All results come from one seed and the public development validation set.
 - **Same GPU:** the reference baseline and both MTP runs share one physical GPU. Fast16 ran on another RTX 3090 (8 Inductor compile threads vs. 4 in the suite).
 - **Patch:** each suite run applies a [small patch](03-Accelerated-MTP/configs/matched-schedule.patch) to its published snapshot. It sets the course target, adds `--stop-on-target` and, for MTP, `--matched-schedule`, which replaces the earlier shortened MTP schedules with the reference one.
 
-**Reference suite procedure (`rtx3090_matched_all`).** Fast16 ran first on one rented RTX 3090. The other three arms (`01-Baseline-MiniPLE`, `02-Original-MTP`, `03-Accelerated-MTP`) then ran sequentially (~31 h total) on a second rented RTX 3090 with cold compiler caches and a shared corpus ([suite plan](reference/track-c-suite-logs/suite.json)):
-1. Ran the repository unit tests on GPU ([log](reference/track-c-suite-logs/gpu-unit-tests.txt)).
-2. Materialized each published snapshot, verified SHA-256 digests, and applied `configs/matched-schedule.patch` ([record](reference/track-c-suite-logs/materialized.json)).
-3. Prepared the 3B corpus once and verified stream, tokenizer, and validation digests against the canonical hashes ([verification](reference/track-c-suite-logs/data-verify.json)).
+**Reference suite procedure (`rtx3090_matched_all`).** Fast16 ran first on one rented RTX 3090. The other three arms (`01-Baseline-MiniPLE`, `02-Original-MTP`, `03-Accelerated-MTP`) then ran sequentially (~31 h total) on a second rented RTX 3090 with cold compiler caches and a shared corpus ([suite plan](reference/final-run-logs/suite.json)):
+1. Ran the repository unit tests on GPU ([log](reference/final-run-logs/gpu-unit-tests.txt)).
+2. Materialized each published snapshot, verified SHA-256 digests, and applied `configs/matched-schedule.patch` ([record](reference/final-run-logs/materialized.json)).
+3. Prepared the 3B corpus once and verified stream, tokenizer, and validation digests against the canonical hashes ([verification](reference/final-run-logs/data-verify.json)).
 4. Ran a 250-update pilot before each full run.
-5. Installed the pinned evaluation harness without modifying PyTorch ([record](reference/track-c-suite-logs/harness.json)) and scored each submission checkpoint (`target.pt` or endpoint) on frozen CE (BF16, batch 20) and all four zero-shot tasks (batch 8, full sets).
-6. Verified all acceptance gates: frozen CE within `1e-3` of trainer CE, complete benchmarks, zero truncated requests, clean completion ([summary](reference/track-c-suite-logs/matched_summary.json)).
+5. Installed the pinned evaluation harness without modifying PyTorch ([record](reference/final-run-logs/harness.json)) and scored each submission checkpoint (`target.pt` or endpoint) on frozen CE (BF16, batch 20) and all four zero-shot tasks (batch 8, full sets).
+6. Verified all acceptance gates: frozen CE within `1e-3` of trainer CE, complete benchmarks, zero truncated requests, clean completion ([summary](reference/final-run-logs/matched_summary.json)).
 
 **Parameter inventory.** For every model: 146,496,016 parameters in total, trainable, active per token and deployed. Auxiliary parameters: 0. Tied embeddings are counted once. The size band is ±10%.
 
-**Lineage.** Every reference run trains from scratch with no parent checkpoint. Its source is the published snapshot plus the patch, and the published source is checked against the copy archived at launch ([materialization record](reference/track-c-suite-logs/materialized.json)). The training streams, tokenizer and validation bytes match the course canonical `baselines/3b/data.sha256` ([verification](reference/track-c-suite-logs/data-verify.json)).
+**Lineage.** Every reference run trains from scratch with no parent checkpoint. Its source is the published snapshot plus the patch, and the published source is checked against the copy archived at launch ([materialization record](reference/final-run-logs/materialized.json)). The training streams, tokenizer and validation bytes match the course canonical `baselines/3b/data.sha256` ([verification](reference/final-run-logs/data-verify.json)).
 
 **Token accounting.** Each update consumes 163,840 ordinary positions. Consumed tokens equal update × 163,840, with no replay. MTP's extra targets are counted separately and not as tokens: 489,707,143 second-token and 244,361,269 third-token targets, all before update 3,000. Per-file consumption is in each `result.json`.
 
@@ -258,7 +258,7 @@ Each plot marks the target and the schedule and data boundaries. The plots are i
 |:--|:--|
 | Proposal, report, demonstrations | [PROPOSAL.md](PROPOSAL.md), [REPORT.md](REPORT.md), [DEMONSTRATIONS.md](DEMONSTRATIONS.md) |
 | Reference-run folders: `src/`, `configs/`, `checkpoints/`, `results/` (`metrics.jsonl`, `validation.csv`, `training.jsonl`, `evaluation.json`, `benchmarks.json`, `result.json`, `target.json`, `plots/`, `LEDGER.md`) | [`01-Baseline-MiniPLE/`](01-Baseline-MiniPLE/), [`02-Original-MTP/`](02-Original-MTP/), [`03-Accelerated-MTP/`](03-Accelerated-MTP/), [`04-Fast16/`](04-Fast16/) |
-| Raw suite records: plan, summary, data verification, harness, materialization, GPU test log | [`reference/track-c-suite-logs/`](reference/track-c-suite-logs/) |
+| Raw suite records: plan, summary, data verification, harness, materialization, GPU test log | [`reference/final-run-logs/`](reference/final-run-logs/) |
 | Ledgers & changelog | [Suite](01-Baseline-MiniPLE/results/LEDGER.md), [Original MTP](02-Original-MTP/results/LEDGER.md), [Accelerated MTP](03-Accelerated-MTP/results/LEDGER.md), [Fast16](04-Fast16/results/LEDGER.md) & [changelog](04-Fast16/results/CHANGELOG.md) |
 | Exploratory runs and 17-run comparison table | [`experiments/README.md`](experiments/README.md), [`experiments/results.csv`](experiments/results.csv) |
 | Checks & reproduction | [`scripts/verify.py`](scripts/verify.py), [`tests/`](tests/), [`04-Fast16/src/tests/`](04-Fast16/src/tests/), [`REPRODUCTION.md`](REPRODUCTION.md) |

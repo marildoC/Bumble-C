@@ -24,7 +24,7 @@
     "sources_and_revisions": [
       "openbmb/Ultra-FineWeb 02c85641e3d19a854be2e09139c25adaa9518063 (en, content)",
       "openbmb/Ultra-FineWeb-L3 bc3b1ba986fcaef6871b9790a413b16267c2de0f (en QA and multi-style synthetic)",
-      "Training streams byte-identical to the course canonical baselines/3b/data.sha256 (reference/track-c-suite-logs/data-verify.json)"
+      "Training streams byte-identical to the course canonical baselines/3b/data.sha256 (reference/final-run-logs/data-verify.json)"
     ],
     "mixture_by_token_count": {
       "stage1_l2.bin": 1499955200,
@@ -193,18 +193,18 @@
     }
   },
   "correctness_checks": [
-    "data_sha256_verified=6/6 against the published runs (reference/track-c-suite-logs/data-verify.json)",
-    "source_matches_archived_segment_and_patch_digest (reference/track-c-suite-logs/materialized.json)",
+    "data_sha256_verified=6/6 against the published runs (reference/final-run-logs/data-verify.json)",
+    "source_matches_archived_segment_and_patch_digest (reference/final-run-logs/materialized.json)",
     "post_training_frozen_eval_bf16_batch20=3.003684 (delta_vs_trainer=0.000000)",
     "checkpoint_sha256=5d5501c720c566e7ba16fdd2e5709f50ceb5b3149d0cb93f1f5a6bce546716ca",
-    "rtx3090_unit_tests: Ran 25 tests in 6.611s OK (reference/track-c-suite-logs/gpu-unit-tests.txt)",
-    "suite_report_gates=PASS: frozen CE reproduced, evaluated checkpoint matched, zero-shot complete without --limit, finished training (reference/track-c-suite-logs/matched_summary.json)",
-    "250-update pilot passed before the full run (reference/track-c-suite-logs/suite.json)"
+    "rtx3090_unit_tests: Ran 25 tests in 6.611s OK (reference/final-run-logs/gpu-unit-tests.txt)",
+    "suite_report_gates=PASS: frozen CE reproduced, evaluated checkpoint matched, zero-shot complete without --limit, finished training (reference/final-run-logs/matched_summary.json)",
+    "250-update pilot passed before the full run (reference/final-run-logs/suite.json)"
   ],
   "limitations": [
     "Single seed (1337): a preliminary observation, not a multi-seed result.",
     "Development-set result on the public validation stream; no instructor-held-out test set was available.",
     "Fast16, the fourth reference run, trained earlier on a different rented RTX 3090; comparisons with it are not matched timing comparisons.",
-    "all_attempts_gpu_hours is not available for the project; the suite itself ran for about 30.8 GPU-hours on one RTX 3090 (reference/track-c-suite-logs/suite.json)."
+    "all_attempts_gpu_hours is not available for the project; the suite itself ran for about 30.8 GPU-hours on one RTX 3090 (reference/final-run-logs/suite.json)."
   ]
 }

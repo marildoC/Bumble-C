@@ -26,9 +26,9 @@
     ],
     "mixture_by_token_count": {
       "stage1_l2.bin": 1499955200,
-      "decay_l2.bin": 899973120,
-      "decay_l3_qa.bin": 299991040,
-      "decay_l3_style.bin": 299991040
+      "decay_l2.bin": 854097920,
+      "decay_l3_qa.bin": 277053440,
+      "decay_l3_style.bin": 277053440
     },
     "nonpadding_token_exposures": 2908160000,
     "replayed_tokens": 0,

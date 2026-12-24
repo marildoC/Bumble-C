@@ -1,5 +1,6 @@
 # Accelerated MTP · 72% experiment ledger
 
+
 **Track C · Historical result · Target not reached.** The current course target is **CE ≤ 3.0082439556717873**. Accelerated MTP finished at **3.016630 CE** after **12,250 updates** in **5:44:26**. No scheduled validation qualified. The time shown runs through the final save. Time to target is undefined.
 
 ## 1. Establishing the MiniPLE baseline

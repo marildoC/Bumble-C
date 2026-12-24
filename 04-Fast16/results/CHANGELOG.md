@@ -1,5 +1,6 @@
 # Changelog
 
+
 ## 2026-12-15: `rtx3090_eval_slm` results (row 88) — published in Bumble-C as Fast16
 
 - Ledger row 88 (RTX 3090 390 W, commit `03f0850` clean, exit 0, suite wall 406 s): every gate passed. Gate 0: 412 tests OK. Frozen CE **`3.0021373480558395`** (`Δ = 0` vs row 87). Zero-shot, full question sets: HellaSwag **33.64%**, PIQA **63.98%**, ARC-Easy **53.87%**, ARC-Challenge **25.34%**.

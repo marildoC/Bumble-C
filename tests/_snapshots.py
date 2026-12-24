@@ -1,4 +1,5 @@
 """Load one archived source tree at a time without changing the snapshots."""
+
 from contextlib import contextmanager
 from pathlib import Path
 import sys

@@ -1,5 +1,6 @@
 # Original MTP · Experiment ledger
 
+
 **Track C · Historical result · Target not reached.** The current course target is **CE ≤ 3.0082439556717873**. Original MTP finished at **3.084107 CE** after **9,250 updates** in **5:46:48**. No scheduled validation qualified. The time shown runs through the final save. Time to target is undefined.
 
 ## 1. Establishing the MiniPLE baseline

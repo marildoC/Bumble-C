@@ -1,5 +1,6 @@
 # Experiment proposal · Bumble-C reference runs
 
+
 [Project](README.md) · [Course template](https://github.com/spindro/miniple-challenge/blob/main/templates/PROPOSAL.md) · [Report](REPORT.md) · [Demonstrations](DEMONSTRATIONS.md)
 
 > **When this was written.** This file was compiled on 17 December 2026, after the experiments ended, in the course's proposal format. It restates the plan of the final experiment as it was fixed before training. The suite's arms, patches, stopping rule and tests were committed in development revisions `77e36f8` (12:18 CET) and `9a8f8c9` (12:45 CET) on 15 December 2026. The suite started at 13:05 CET the same day. Fast16 was planned and launched earlier, as row 87 of [its ledger](04-Fast16/results/LEDGER.md). The earlier exploratory runs had no written proposal. Their history is in the ledgers linked below. The outcome columns of the final table were filled in afterwards and are marked as such.

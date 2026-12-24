@@ -1,4 +1,5 @@
 """Prepare the relative paths expected by one archived training snapshot."""
+
 from pathlib import Path
 import argparse
 import hashlib

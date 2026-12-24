@@ -1,5 +1,6 @@
 # Bumble-C · Faster training for MiniPLE
 
+
 Based on the [MiniPLE challenge](https://github.com/spindro/miniple-challenge) · **Track C** · Single-GPU training speed (RTX 3090 24 GB) · Joint work by [@marildoC](https://github.com/marildoC), [@CiottoloMaggico](https://github.com/CiottoloMaggico), and [@AlessioCavedal](https://github.com/AlessioCavedal)
 
 ![Python 3.12](assets/badges/python.svg) ![PyTorch 2.8.0](assets/badges/pytorch.svg) ![NVIDIA CUDA 12.8](assets/badges/cuda.svg) ![Linux x86_64](assets/badges/linux.svg)

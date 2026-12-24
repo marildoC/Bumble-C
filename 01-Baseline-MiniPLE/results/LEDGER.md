@@ -1,5 +1,6 @@
 # Reference-suite ledger
 
+
 [Project](../../README.md) · [Report](../../REPORT.md#results) · [Suite plan and step times](../../reference/final-run-logs/suite.json) · [Suite summary](../../reference/final-run-logs/matched_summary.json)
 
 Every step of the suite `rtx3090_matched_all`, which trained the reference baseline (`01-Baseline-MiniPLE`), reference original MTP (`02-Original-MTP`) and reference accelerated MTP (`03-Accelerated-MTP`). All steps ran on one rented NVIDIA GeForce RTX 3090 with a 350 W power limit, in the order listed. Times are wall-clock durations of each step from the [suite record](../../reference/final-run-logs/suite.json). The plan, the three patches and the tests were committed in development revisions `77e36f8` and `9a8f8c9` on 15 December 2026, before the suite started at 13:05 CET. Fast16 (`04-Fast16`), the fourth reference run, is recorded in [its own ledger](../../04-Fast16/results/LEDGER.md), rows 87 and 88.

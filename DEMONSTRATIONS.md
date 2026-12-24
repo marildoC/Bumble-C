@@ -1,5 +1,6 @@
 # Bumble-C · Model Demonstrations
 
+
 [Project](README.md) · [Proposal](PROPOSAL.md) · [Report](REPORT.md) · [Reproduction guide](REPRODUCTION.md)
 
 This document covers Deliverable 6 for all four Track C reference checkpoints hosted in [release `models-v1.0`](https://github.com/marildoC/Bumble-C/releases/tag/models-v1.0): each model's hypothesis, reproducible evaluation (frozen validation CE and full zero-shot benchmarks), fixed-prompt greedy generation outputs, and a meaningful failure case. All results come from one seed (`1337`) and are development-set results on the public validation set.

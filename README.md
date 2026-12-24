@@ -32,6 +32,7 @@ All four reference runs train from scratch on the baseline's 18,310-update (3.00
 | [`scripts/`](scripts/) | Repository tooling: offline verifier (`verify.py`), checkpoint downloader/CPU decoder (`model_release.py`), layout staging (`prepare_layout.py`), exploratory-source rebuilder (`reconstruct.py`), and figure generator (`figures.py`). |
 | [`reference/`](reference/) | Frozen course validation set & tokenizer (`validation/`), raw Track C suite evidence (`final-run-logs/`), and release/corpus/audit manifests (`manifests/`). |
 | [`assets/`](assets/) | Documentation figures (`reference-runs.png`, `paired-ce.png`, `learning.png`) and environment badges (`badges/`). |
+| [`docs/`](docs/) | Course submission PDFs: paper report ([`MiniPLE_Project_2026_Report.pdf`](docs/MiniPLE_Project_2026_Report.pdf)) and presentation slides ([`MiniPLE_Project_2026_Presentation.pdf`](docs/MiniPLE_Project_2026_Presentation.pdf)). |
 | [`tests/`](tests/) | Unit tests for baseline causality/CE, MTP objectives, FP16 range scaling, cooldown/recovery schedules, and release artifact verification. |
 
 ## Documentation index
@@ -49,6 +50,8 @@ All four reference runs train from scratch on the baseline's 18,310-update (3.00
 | [`04-Fast16/results/CHANGELOG.md`](04-Fast16/results/CHANGELOG.md) | Fast16 implementation changelog and kernel verification history |
 | [`experiments/README.md`](experiments/README.md) | Master 17-run comparison table, pairwise analyses, and summaries of all 13 exploratory runs |
 | [`REPRODUCTION.md`](REPRODUCTION.md) | Complete reproduction guide: data, environment, training, CUDA evaluation, prefixes, and caveats |
+| [`docs/MiniPLE_Project_2026_Report.pdf`](docs/MiniPLE_Project_2026_Report.pdf) | Concise PDF report summarizing the Track C methods, results, and zero-shot evaluation |
+| [`docs/MiniPLE_Project_2026_Presentation.pdf`](docs/MiniPLE_Project_2026_Presentation.pdf) | Course project presentation slides |
 
 ## Verify, test, and run CPU inference
 
